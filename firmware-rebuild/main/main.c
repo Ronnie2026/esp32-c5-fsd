@@ -24,6 +24,7 @@
 #include "firmware_upload.h"
 #include "hosted_diagnostics.h"
 #include "management_auth.h"
+#include "management_cloud.h"
 #include "management_network.h"
 #include "management_factory_reset.h"
 #include "management_onboarding.h"
@@ -77,6 +78,7 @@ void app_main(void)
     board_runtime_start();
     wifi_provisioning_migrate();
     management_auth_init();
+    management_cloud_init();
     can_bus_init();
     can_recorder_init();
     vehicle_protocol_init();
@@ -139,6 +141,18 @@ void app_main(void)
         {.uri = "/api/auth/settings", .method = HTTP_POST, .handler = management_auth_settings_handler},
         {.uri = "/ota/authorize", .method = HTTP_POST, .handler = management_ota_authorize_handler},
         {.uri = "/ota/authorize/status", .method = HTTP_GET, .handler = management_ota_authorize_status_handler},
+        {.uri = "/management/status", .method = HTTP_GET, .handler = management_status_handler},
+        {.uri = "/reboot/status", .method = HTTP_GET, .handler = reboot_status_handler},
+        {.uri = "/fsd_records/clear", .method = HTTP_POST, .handler = fsd_records_clear_handler},
+        {.uri = "/fsd_records/subtotal/reset", .method = HTTP_POST, .handler = fsd_records_subtotal_reset_handler},
+        {.uri = "/api/dnd/seat-alert", .method = HTTP_GET, .handler = dnd_seat_alert_handler},
+        {.uri = "/api/dnd/seat-alert", .method = HTTP_POST, .handler = dnd_seat_alert_handler},
+        {.uri = "/cloud/status", .method = HTTP_GET, .handler = cloud_status_handler},
+        {.uri = "/cloud/enabled", .method = HTTP_POST, .handler = cloud_enabled_handler},
+        {.uri = "/cloud/developer", .method = HTTP_POST, .handler = cloud_developer_handler},
+        {.uri = "/cloud/test", .method = HTTP_POST, .handler = cloud_test_handler},
+        {.uri = "/cloud/upload", .method = HTTP_POST, .handler = cloud_upload_handler},
+        {.uri = "/cloud/settings/restore", .method = HTTP_POST, .handler = cloud_settings_restore_handler},
     };
     for (size_t i = 0; i < sizeof(web_routes) / sizeof(web_routes[0]); ++i) {
         ESP_ERROR_CHECK(httpd_register_uri_handler(server, &web_routes[i]));

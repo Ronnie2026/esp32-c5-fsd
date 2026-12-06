@@ -357,11 +357,11 @@ esp_err_t torque_nag_status_handler(httpd_req_t *request)
     snprintf(body, sizeof(body),
         "{\"ok\":true,\"configuredEnabled\":false,\"effectiveEnabled\":false,\"canTxAllowed\":%s,"
         "\"phase\":\"disabled\",\"blockReason\":\"%s\","
-        "\"dasSeen\":%s,\"dasValid\":%s,\"dasFresh\":%s,\"dasFrameCount\":%lu,"
+        "\"dasSeen\":%s,\"dasValid\":%s,\"dasFresh\":%s,\"dasHos\":%u,\"dasFrameCount\":%lu,"
         "\"dasAgeMs\":%lu,\"steeringAngleDeciDeg\":0,\"observedTorqueCentiNm\":0,\"targetTorqueCentiNm\":0}",
         tx_allowed ? "true" : "false", block_reason,
         das_seen ? "true" : "false", das_valid ? "true" : "false", das_fresh ? "true" : "false",
-        (unsigned long)s.id_399_count, (unsigned long)das_age_ms);
+        (unsigned)s.das_hos, (unsigned long)s.id_399_count, (unsigned long)das_age_ms);
     return send_json(request, "200 OK", body);
 }
 

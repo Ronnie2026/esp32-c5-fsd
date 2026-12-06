@@ -51,7 +51,12 @@ static void IRAM_ATTR tesla_rx_tap(uint8_t bus, const twai_frame_t *frame, int64
             state.id_293_csum_ok = (dlc == 8 && d != NULL && d[7] == tesla_can_checksum(0x293, d, 7));
         } else if (id == 0x399) {
             state.id_399_count++;
-            if (dlc >= 1 && d != NULL) {
+            if (dlc >= 2 && d != NULL) {
+                state.das_raw_b0 = d[0];
+                state.das_hos = (d[0] >> 4) & 0x03;
+                state.das_ap_state = (d[0] >> 6) & 0x03;
+                state.das_b1_bit6 = (d[1] >> 6) & 0x01;
+            } else if (dlc >= 1 && d != NULL) {
                 state.das_raw_b0 = d[0];
             }
             bool ok = (dlc == 8 && d != NULL && d[7] == tesla_can_checksum(0x399, d, 7));
@@ -61,10 +66,37 @@ static void IRAM_ATTR tesla_rx_tap(uint8_t bus, const twai_frame_t *frame, int64
                 state.das_b3_bit1 = (d[3] >> 1) & 0x01;
                 state.das_b3_bit2 = (d[3] >> 2) & 0x01;
             }
+        } else if (id == 0x389) {
+            state.id_389_count++;
+            if (dlc >= 5 && d != NULL) {
+                state.s389_a = (d[1] >> 2) & 0x07;
+                state.s389_b = (d[2] >> 3) & 0x03;
+                state.s389_c = (d[4] >> 2) & 0x03;
+            }
         } else if (id == 0x3F5) {
             state.id_3f5_count++;
             if (dlc >= 1 && d != NULL) {
                 state.lighting_b0 = d[0];
+            }
+            uint32_t g_3f5 = can_bus_generation(0);
+            if (dlc == 8 && d != NULL && g_3f5 != 0) {
+                uint8_t left = d[0] & 0x03;
+                uint8_t right = (d[0] >> 2) & 0x03;
+                uint8_t tmask = 0;
+                uint8_t smask = 0;
+                if (left == 1 || left == 2) {
+                    tmask |= 0x01;
+                    if (left == 2) smask |= 0x01;
+                }
+                if (right == 1 || right == 2) {
+                    tmask |= 0x02;
+                    if (right == 2) smask |= 0x02;
+                }
+                state.turn_mask = tmask;
+                state.turn_steady_mask = smask;
+                state.state_3f5_ts_us = ts_us;
+                state.state_3f5_gen = g_3f5;
+                state.state_3f5_valid = true;
             }
         }
     } else if (bus == 1) {
@@ -101,6 +133,33 @@ static void IRAM_ATTR tesla_rx_tap(uint8_t bus, const twai_frame_t *frame, int64
             }
         } else if (id == 0x3C2) {
             state.id_3c2_count++;
+        } else if (id == 0x3A1) {
+            state.id_3a1_count++;
+            if (dlc == 8 && d != NULL && (d[6] & 0x0F) == 2) {
+                uint8_t sum = 0xC0;
+                for (uint8_t i = 0; i < 7; ++i) {
+                    sum = (uint8_t)(sum + d[i]);
+                }
+                bool ok = (d[7] == sum);
+                state.id_3a1_csum_ok = ok;
+                if (ok) {
+                    state.bit_3a1_b0_7 = (d[0] >> 7) & 0x01;
+                    state.bit_3a1_flag = (d[3] & 0x40) ? (uint8_t)(~d[4] & 0x01) : 0;
+                }
+            } else {
+                state.id_3a1_csum_ok = false;
+            }
+        } else if (id == 0x2BA) {
+            state.id_2ba_count++;
+            if (dlc >= 3 && d != NULL) {
+                uint8_t val = d[0];
+                if (val == 0xFF && d[1] != 0xFF) {
+                    uint16_t sv = (uint16_t)d[1] + 0x5Fu;
+                    val = sv > 0xFEu ? 0xFEu : (uint8_t)sv;
+                }
+                state.val_2ba = val;
+                state.flag_2ba = d[2] & 0x01;
+            }
         }
     } else if (bus == 2) {
         if (id == 0x3FD) {
@@ -138,6 +197,12 @@ tesla_can_state_t tesla_can_snapshot(void)
                            (now_us - snap.state_31a_ts_us) <= 500000;
     snap.bit_273_valid = snap.bit_273_valid && snap.bit_273_gen != 0 && snap.bit_273_gen == gen1 &&
                          (now_us - snap.bit_273_ts_us) <= 2500000;
+    snap.state_3f5_valid = snap.state_3f5_valid && snap.state_3f5_gen != 0 && snap.state_3f5_gen == gen0 &&
+                           (now_us - snap.state_3f5_ts_us) <= 500000;
+    if (!snap.state_3f5_valid) {
+        snap.turn_mask = 0;
+        snap.turn_steady_mask = 0;
+    }
     return snap;
 }
 
@@ -161,15 +226,18 @@ esp_err_t tesla_can_telemetry_handler(httpd_req_t *request)
     int64_t now_us = esp_timer_get_time();
     uint32_t age_ms = s.last_frame_us > 0 ? (uint32_t)((now_us - s.last_frame_us) / 1000) : 0;
 
-    char body[1024];
+    char body[1280];
     snprintf(body, sizeof(body),
         "{\"ok\":true,\"canTxAllowed\":%s,\"gearValid\":%s,\"gear\":%u,\"gearName\":\"%s\","
         "\"state31aValid\":%s,\"state31aA\":%u,\"state31aB\":%u,\"state31aMode\":%u,"
         "\"bit273Valid\":%s,\"bit273\":%u,\"edge273Count\":%lu,"
-        "\"id293CsumOk\":%s,\"id399CsumOk\":%s,\"dasB3Bits\":[%u,%u,%u],"
+        "\"id293CsumOk\":%s,\"id399CsumOk\":%s,\"dasHos\":%u,\"dasApState\":%u,\"dasB1Bit6\":%u,\"dasB3Bits\":[%u,%u,%u],"
+        "\"state3f5Valid\":%s,\"turnMask\":%u,\"turnSteadyMask\":%u,"
+        "\"id3a1CsumOk\":%s,\"bit3a1B0_7\":%u,\"bit3a1Flag\":%u,"
+        "\"s389\":[%u,%u,%u],\"val2ba\":%u,\"flag2ba\":%u,"
         "\"id286CsumOk\":%s,\"state286Nibble\":%u,"
-        "\"lastFrameAgeMs\":%lu,\"counts\":{\"id118\":%lu,\"id293\":%lu,\"id31a\":%lu,\"id399\":%lu,"
-        "\"id3f5\":%lu,\"id3fd\":%lu,\"id273\":%lu,\"id3c2\":%lu,\"id286\":%lu},"
+        "\"lastFrameAgeMs\":%lu,\"counts\":{\"id118\":%lu,\"id293\":%lu,\"id31a\":%lu,\"id389\":%lu,"
+        "\"id399\":%lu,\"id3a1\":%lu,\"id3f5\":%lu,\"id3fd\":%lu,\"id273\":%lu,\"id2ba\":%lu,\"id3c2\":%lu,\"id286\":%lu},"
         "\"dasRawB0\":%u,\"lightingB0\":%u}",
         can_bus_tx_allowed() ? "true" : "false",
         s.gear_valid ? "true" : "false", (unsigned)s.gear, gear_name(s.gear_valid, s.gear),
@@ -177,11 +245,17 @@ esp_err_t tesla_can_telemetry_handler(httpd_req_t *request)
         (unsigned)s.state_31a_b, (unsigned)s.state_31a_mode,
         s.bit_273_valid ? "true" : "false", (unsigned)s.bit_273, (unsigned long)s.edge_273_count,
         s.id_293_csum_ok ? "true" : "false", s.id_399_csum_ok ? "true" : "false",
+        (unsigned)s.das_hos, (unsigned)s.das_ap_state, (unsigned)s.das_b1_bit6,
         (unsigned)s.das_b3_bit0, (unsigned)s.das_b3_bit1, (unsigned)s.das_b3_bit2,
+        s.state_3f5_valid ? "true" : "false", (unsigned)s.turn_mask, (unsigned)s.turn_steady_mask,
+        s.id_3a1_csum_ok ? "true" : "false", (unsigned)s.bit_3a1_b0_7, (unsigned)s.bit_3a1_flag,
+        (unsigned)s.s389_a, (unsigned)s.s389_b, (unsigned)s.s389_c,
+        (unsigned)s.val_2ba, (unsigned)s.flag_2ba,
         s.id_286_csum_ok ? "true" : "false", (unsigned)s.state_286_nibble,
         (unsigned long)age_ms, (unsigned long)s.id_118_count, (unsigned long)s.id_293_count,
-        (unsigned long)s.id_31a_count, (unsigned long)s.id_399_count, (unsigned long)s.id_3f5_count,
-        (unsigned long)s.id_3fd_count, (unsigned long)s.id_273_count, (unsigned long)s.id_3c2_count,
+        (unsigned long)s.id_31a_count, (unsigned long)s.id_389_count, (unsigned long)s.id_399_count,
+        (unsigned long)s.id_3a1_count, (unsigned long)s.id_3f5_count, (unsigned long)s.id_3fd_count,
+        (unsigned long)s.id_273_count, (unsigned long)s.id_2ba_count, (unsigned long)s.id_3c2_count,
         (unsigned long)s.id_286_count, (unsigned)s.das_raw_b0, (unsigned)s.lighting_b0);
 
     httpd_resp_set_type(request, "application/json");
