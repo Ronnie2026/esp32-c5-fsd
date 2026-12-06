@@ -16,6 +16,10 @@ typedef struct {
     uint8_t mode;
 } station_record_t;
 
+// Migration runs before the server starts. The management HTTP task owns later writes.
+static uint32_t configuration_generation;
+static bool migration_failed;
+
 static bool password_valid(const char *password)
 {
     size_t length = strnlen(password, 64);
@@ -43,10 +47,10 @@ bool wifi_provisioning_has_default_ap_password(void)
     return password_valid(CONFIG_P4_MANAGEMENT_AP_PASSWORD);
 }
 
-esp_err_t wifi_credentials_load(wifi_credentials_t *credentials, bool *enabled)
+static esp_err_t load_station_record(station_record_t *record, bool *legacy)
 {
-    *credentials = (wifi_credentials_t){0};
-    *enabled = false;
+    *record = (station_record_t){0};
+    *legacy = false;
     esp_err_t error = nvs_flash_init();
     nvs_handle_t settings;
     if (error == ESP_OK) {
@@ -55,33 +59,48 @@ esp_err_t wifi_credentials_load(wifi_credentials_t *credentials, bool *enabled)
     if (error != ESP_OK) {
         return error;
     }
-    station_record_t record = {0};
-    size_t size = sizeof(record);
-    error = nvs_get_blob(settings, "sta_credentials", &record, &size);
+    size_t size = sizeof(*record);
+    error = nvs_get_blob(settings, "sta_credentials", record, &size);
     if (error == ESP_ERR_NVS_NOT_FOUND) {
-        size_t ssid_size = sizeof(credentials->ssid);
-        size_t password_size = sizeof(credentials->password);
-        error = nvs_get_str(settings, "sta_ssid", credentials->ssid, &ssid_size);
-        if (error == ESP_OK) {
-            error = nvs_get_str(settings, "sta_password", credentials->password, &password_size);
+        size_t ssid_size = sizeof(record->credentials.ssid);
+        size_t password_size = sizeof(record->credentials.password);
+        esp_err_t ssid_error = nvs_get_str(settings, "sta_ssid", record->credentials.ssid, &ssid_size);
+        esp_err_t password_error = nvs_get_str(settings, "sta_password", record->credentials.password, &password_size);
+        error = ssid_error == ESP_OK || ssid_error == ESP_ERR_NVS_NOT_FOUND ? password_error : ssid_error;
+        if (ssid_error == ESP_OK && password_error == ESP_OK) {
+            *legacy = true;
+        } else if ((ssid_error == ESP_OK && password_error == ESP_ERR_NVS_NOT_FOUND) ||
+                   (ssid_error == ESP_ERR_NVS_NOT_FOUND && password_error == ESP_OK)) {
+            error = ESP_ERR_INVALID_SIZE;
         }
     } else if (error == ESP_OK) {
-        if (size != sizeof(*credentials) && size != sizeof(record)) {
+        if (size == sizeof(record->credentials)) {
+            record->mode = STA_ENABLED;
+            *legacy = true;
+        } else if (size != sizeof(*record)) {
             error = ESP_ERR_INVALID_SIZE;
-        } else if (record.mode == STA_FORGOTTEN) {
-            error = ESP_ERR_NVS_NOT_FOUND;
-        } else if (record.mode > STA_DISABLED) {
-            error = ESP_ERR_INVALID_ARG;
-        } else {
-            *credentials = record.credentials;
         }
     }
     nvs_close(settings);
-    if (error == ESP_OK && !credentials_valid(credentials)) {
+    if (error == ESP_OK && (record->mode > STA_FORGOTTEN ||
+        (record->mode != STA_FORGOTTEN && !credentials_valid(&record->credentials)))) {
         return ESP_ERR_INVALID_ARG;
     }
-    *enabled = error == ESP_OK && record.mode == STA_ENABLED;
     return error;
+}
+
+esp_err_t wifi_credentials_load(wifi_credentials_t *credentials, bool *enabled)
+{
+    *credentials = (wifi_credentials_t){0};
+    *enabled = false;
+    station_record_t record;
+    bool legacy;
+    esp_err_t error = load_station_record(&record, &legacy);
+    if (error != ESP_OK) return error;
+    if (record.mode == STA_FORGOTTEN) return ESP_ERR_NVS_NOT_FOUND;
+    *credentials = record.credentials;
+    *enabled = record.mode == STA_ENABLED;
+    return ESP_OK;
 }
 
 static esp_err_t save_record(const station_record_t *record)
@@ -91,6 +110,10 @@ static esp_err_t save_record(const station_record_t *record)
     if (error != ESP_OK) return error;
     error = nvs_set_blob(settings, "sta_credentials", record, sizeof(*record));
     if (error == ESP_OK) error = nvs_commit(settings);
+    if (error == ESP_OK) {
+        if (configuration_generation != UINT32_MAX) ++configuration_generation;
+        migration_failed = false;
+    }
     if (error == ESP_OK && record->mode == STA_FORGOTTEN) {
         error = nvs_erase_key(settings, "sta_ssid");
         if (error == ESP_OK || error == ESP_ERR_NVS_NOT_FOUND) {
@@ -102,6 +125,33 @@ static esp_err_t save_record(const station_record_t *record)
     }
     nvs_close(settings);
     return error;
+}
+
+void wifi_provisioning_migrate(void)
+{
+    station_record_t record;
+    bool legacy;
+    if (load_station_record(&record, &legacy) == ESP_OK && legacy) {
+        migration_failed = save_record(&record) != ESP_OK;
+    }
+}
+
+wifi_configuration_status_t wifi_provisioning_status(void)
+{
+    wifi_configuration_status_t result = {.state = "read_failed", .generation = configuration_generation};
+    station_record_t record;
+    bool legacy;
+    esp_err_t error = load_station_record(&record, &legacy);
+    if (error == ESP_ERR_NVS_NOT_FOUND || (error == ESP_OK && record.mode == STA_FORGOTTEN)) {
+        result.state = "empty";
+    } else if (error == ESP_OK) {
+        result.state = legacy ? (migration_failed ? "migration_failed" : "legacy") : "stored";
+        memcpy(result.saved_ssid, record.credentials.ssid, sizeof(result.saved_ssid));
+    } else if (error == ESP_ERR_INVALID_ARG || error == ESP_ERR_INVALID_SIZE ||
+               error == ESP_ERR_NVS_INVALID_LENGTH || error == ESP_ERR_NVS_TYPE_MISMATCH) {
+        result.state = "invalid";
+    }
+    return result;
 }
 
 static esp_err_t saved_response(httpd_req_t *request)

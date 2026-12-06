@@ -82,6 +82,7 @@
       <dl>
         <div><dt>管理热点</dt><dd id="wifi-ap">—</dd></div>
         <div><dt>外部网络</dt><dd id="wifi-sta">—</dd></div>
+        <div><dt>配网存储</dt><dd id="wifi-storage">—</dd></div>
       </dl>
       <form id="wifi-form" class="wifi-form">
         <label class="wifi-toggle"><input id="wifi-ap-auto-off" type="checkbox" disabled> 外部 Wi‑Fi 连通后，热点空闲 5 分钟即关闭。外部 Wi‑Fi 断开后恢复。</label>
@@ -532,6 +533,10 @@
         ? "连接尝试 " + data.connectAttempts + " 次 / 断开 " + data.disconnectEvents + " 次" : "";
       setText("wifi-sta", [liveNetwork || data.savedSsid, phase + retry, data.connected ? data.ip : "", radio,
         data.applyFailed ? "设置应用失败" : "", attempts].filter(Boolean).join(" · "));
+      const storageStates = {stored: "已保存", empty: "尚未保存网络", legacy: "使用旧版配置",
+        migration_failed: "迁移未写入，仍使用旧版配置", invalid: "记录损坏，请重新配网", read_failed: "读取失败"};
+      setText("wifi-storage", Object.hasOwn(storageStates, data.configurationState)
+        ? storageStates[data.configurationState] : "—");
 
       const networks = data.networks.filter(network => network && typeof network.ssid === "string" &&
         network.ssid.length > 0 && Number.isInteger(network.rssi));

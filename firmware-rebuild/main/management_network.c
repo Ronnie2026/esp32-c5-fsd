@@ -313,12 +313,9 @@ esp_err_t management_network_status_handler(httpd_req_t *request)
     }
     char ssid[JSON_TEXT32_CAPACITY];
     json_escape_text32((const uint8_t *)CONFIG_P4_MANAGEMENT_AP_SSID, ssid);
-    wifi_credentials_t saved;
-    bool saved_enabled;
-    char saved_ssid[JSON_TEXT32_CAPACITY] = {0};
-    if (wifi_credentials_load(&saved, &saved_enabled) == ESP_OK) {
-        json_escape_text32((const uint8_t *)saved.ssid, saved_ssid);
-    }
+    wifi_configuration_status_t configuration = wifi_provisioning_status();
+    char saved_ssid[JSON_TEXT32_CAPACITY];
+    json_escape_text32((const uint8_t *)configuration.saved_ssid, saved_ssid);
     station_uplink_status_t sta = station_uplink_status();
     char radio_json[384];
     int radio_length = format_station_radio(radio_json, sizeof(radio_json), &sta);
@@ -345,10 +342,12 @@ esp_err_t management_network_status_handler(httpd_req_t *request)
     }
     int64_t remaining_us = ap_disable_at_us - esp_timer_get_time();
     unsigned remaining_sec = remaining_us > 0 ? (unsigned)((remaining_us + 999999) / 1000000) : 0;
-    char body[1360];
+    char body[1536];
     int length = snprintf(body, sizeof(body),
         "{\"connected\":%s,\"connecting\":%s,\"enabled\":%s,\"ip\":\"%s\","
         "\"connectionState\":\"%s\",\"apRunning\":%s,\"apClients\":%u,"
+        "\"configurationState\":\"%s\",\"configurationGeneration\":%" PRIu32 ","
+        "\"configurationGenerationScope\":\"boot_session\","
         "\"applyPending\":%s,\"applyFailed\":%s,\"apRestartPending\":%s,"
         "\"apDefaultPasswordAvailable\":%s,"
         "\"apAutoOffAvailable\":%s,\"apAutoOffEnabled\":%s,\"apDisableInSec\":%u,"
@@ -359,6 +358,7 @@ esp_err_t management_network_status_handler(httpd_req_t *request)
         online ? "true" : "false", sta.connecting ? "true" : "false",
         sta.enabled ? "true" : "false", ip, phase,
         running ? "true" : "false", clients,
+        configuration.state, configuration.generation,
         sta.apply_pending ? "true" : "false", sta.apply_failed ? "true" : "false",
         atomic_load(&ap_update_pending) ? "true" : "false",
         wifi_provisioning_has_default_ap_password() ? "true" : "false",

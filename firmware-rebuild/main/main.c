@@ -53,6 +53,7 @@ void app_main(void)
     }
     board_temperature_init();
     board_runtime_start();
+    wifi_provisioning_migrate();
 
     esp_netif_t *access_point = management_network_start();
     if (access_point == NULL) {
