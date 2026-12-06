@@ -35,10 +35,10 @@ endmenu
 menu "CAN bus safety"
     config P4_ALLOW_UNVERIFIED_CAN_TX
         bool "Default-enable CAN normal mode and active TX on first boot"
-        default y
+        default n
         help
             Sets the initial default for the runtime CAN TX switch when no setting
-            is stored in NVS (p4_can/tx_enabled). The user can toggle active CAN TX
-            vs passive listen-only at any time via GET/POST /api/can/tx-switch or the
-            dashboard UI without rebuilding.
+            is stored in NVS (p4_can/tx_enabled). Defaults to disabled (listen-only)
+            for maximum safety, and can be toggled ON/OFF at any time via
+            GET/POST /api/can/tx-switch or the dashboard UI without rebuilding.
 endmenu

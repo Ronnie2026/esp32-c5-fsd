@@ -186,7 +186,7 @@ class SimulatorState:
         self.request_count = 0
         self.onboarding_completed = True
         self.pin_layout = "A"
-        self.can_tx_allowed = True
+        self.can_tx_allowed = False
         self.factory_reset_count = 0
 
         self.wifi = {
