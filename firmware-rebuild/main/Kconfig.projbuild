@@ -1,0 +1,12 @@
+menu "Management access point"
+    config P4_MANAGEMENT_AP_SSID
+        string "Access point SSID"
+        default "P4-Rebuild"
+
+    config P4_MANAGEMENT_AP_PASSWORD
+        string "Access point WPA2 passphrase (8 to 63 bytes)"
+        default ""
+        help
+            If empty, use the AP password in the p4_mgmt NVS namespace.
+            Without either value, leave the access point disabled.
+endmenu

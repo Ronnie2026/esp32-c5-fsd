@@ -1,0 +1,1092 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ESP32-P4 管理面板</title>
+  <style>
+    :root {
+      color-scheme: light;
+      background: #f1f5f5;
+      color: #143331;
+      font: 16px/1.55 system-ui, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    main { max-width: 56rem; margin: auto; padding: clamp(1.5rem, 7vw, 4.5rem) 1.25rem; }
+    h1 { margin: 0 0 1.5rem; font-size: clamp(1.75rem, 5vw, 2.75rem); line-height: 1.2; }
+    section { padding: clamp(1.25rem, 4vw, 2.25rem); background: white; border: 1px solid #cbd9d7; border-radius: 1rem; }
+    header { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; justify-content: space-between; }
+    h2 { margin: 0; font-size: 1.125rem; }
+    section + section { margin-top: 1rem; }
+    [role="status"] { color: #35605c; margin: 0; }
+    [role="status"][data-state="error"] { color: #963c27; }
+    dl { margin: 1.5rem 0 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: 1rem; }
+    dl div { border-radius: .65rem; padding: 1rem; background: #eff5f3; }
+    dt { color: #35605c; }
+    dd { margin: .25rem 0 0; overflow-wrap: anywhere; font-size: 1.5rem; font-weight: 650; font-variant-numeric: tabular-nums; }
+    .diagnostics dd { font-size: 1.125rem; }
+    .identity { grid-column: 1 / -1; }
+    #elf-sha { display: block; font: .95rem/1.5 ui-monospace, monospace; }
+    .memory-scroll { overflow-x: auto; margin-top: 1.5rem; }
+    table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+    caption { text-align: left; font-weight: 650; margin-bottom: .5rem; }
+    th, td { padding: .55rem; border-bottom: 1px solid #cbd9d7; text-align: right; white-space: nowrap; }
+    th:first-child { text-align: left; }
+    details { margin-top: 1.5rem; }
+    summary { cursor: pointer; font-weight: 650; }
+    .wifi dd { font-size: 1.125rem; }
+    .wifi-form { margin-top: 1.25rem; display: grid; gap: .85rem; }
+    .wifi-form label { display: grid; gap: .25rem; }
+    .wifi-form .wifi-toggle { display: flex; align-items: baseline; gap: .5rem; }
+    .wifi-toggle input { min-height: auto; margin: 0; }
+    .wifi-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: .75rem; }
+    input, select, button { max-width: 100%; min-height: 2.65rem; padding: .45rem .7rem; font: inherit; }
+    input, select { min-width: 0; border: 1px solid #9bb6b2; border-radius: .4rem; background: white; color: inherit; }
+    button { border: 1px solid #49706a; border-radius: .4rem; background: white; color: inherit; cursor: pointer; }
+    button[type="submit"] { background: #175348; color: white; }
+    button:disabled { opacity: .55; cursor: default; }
+    .wifi-actions { display: flex; gap: .5rem; flex-wrap: wrap; }
+    .ota dd { font-size: 1.125rem; }
+    .ota code { overflow-wrap: anywhere; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>ESP32-P4 管理面板</h1>
+    <section aria-labelledby="status-title">
+      <header>
+        <h2 id="status-title">设备状态</h2>
+        <p id="connection" role="status">正在读取</p>
+      </header>
+      <dl>
+        <div><dt>固件兼容版本</dt><dd id="version">—</dd></div>
+        <div><dt>运行时间</dt><dd id="uptime">—</dd></div>
+      </dl>
+      <noscript>启用 JavaScript 后可查看实时状态。</noscript>
+    </section>
+    <section id="onboarding" aria-labelledby="onboarding-title" hidden>
+      <h2 id="onboarding-title">首次设置</h2>
+      <p id="onboarding-message" role="status"></p>
+      <div class="wifi-actions">
+        <a href="#wifi-title">前往 Wi‑Fi 配网</a>
+        <button id="onboarding-new" type="button" disabled>作为新设备开始</button>
+        <button id="onboarding-later" type="button" disabled>暂不恢复，完成设置</button>
+      </div>
+    </section>
+    <section class="wifi" aria-labelledby="wifi-title">
+      <header>
+        <h2 id="wifi-title">Wi‑Fi 配网</h2>
+        <p id="wifi-status" role="status">正在读取</p>
+      </header>
+      <dl>
+        <div><dt>管理热点</dt><dd id="wifi-ap">—</dd></div>
+        <div><dt>外部网络</dt><dd id="wifi-sta">—</dd></div>
+      </dl>
+      <form id="wifi-form" class="wifi-form">
+        <label class="wifi-toggle"><input id="wifi-ap-auto-off" type="checkbox" disabled> 外部 Wi‑Fi 连通后，热点空闲 5 分钟即关闭。外部 Wi‑Fi 断开后恢复。</label>
+        <label>附近的网络
+          <select id="wifi-networks"><option value="">扫描后可选择网络</option></select>
+        </label>
+        <div class="wifi-fields">
+          <label>网络名称（SSID）<input id="wifi-ssid" type="text" autocomplete="off" required></label>
+          <label>WPA2 密码<input id="wifi-password" type="password" autocomplete="off" required minlength="8" maxlength="63"></label>
+        </div>
+        <div class="wifi-actions">
+          <button id="wifi-connect" type="submit" disabled>保存并连接</button>
+          <button id="wifi-scan" type="button" disabled>扫描网络</button>
+          <button id="wifi-disconnect" type="button" disabled>断开外部网络</button>
+          <button id="wifi-forget" type="button" disabled>忘记已保存网络</button>
+        </div>
+        <p id="wifi-action-status" role="status"></p>
+      </form>
+      <details id="ap-settings">
+        <summary>管理热点密码</summary>
+        <form id="ap-form" class="wifi-form">
+          <label>新热点密码
+            <input id="ap-password" type="password" autocomplete="new-password" required minlength="8" maxlength="63">
+          </label>
+          <div class="wifi-actions">
+            <button id="ap-save" type="submit" disabled>保存热点密码</button>
+            <button id="ap-restore" type="button" disabled hidden>恢复构建时密码</button>
+          </div>
+          <p id="ap-action-status" role="status"></p>
+        </form>
+      </details>
+    </section>
+    <section class="diagnostics" aria-labelledby="diagnostics-title">
+      <header>
+        <h2 id="diagnostics-title">系统诊断</h2>
+        <p id="diagnostics-connection" role="status">正在读取</p>
+      </header>
+      <dl>
+        <div><dt>芯片和修订版</dt><dd id="chip">—</dd></div>
+        <div><dt>上次复位原因</dt><dd id="reset">—</dd></div>
+        <div><dt>每核复位原因（核 0 / 核 1）</dt><dd id="raw-reset">—</dd></div>
+        <div><dt>启动会话</dt><dd id="boot-session">—</dd></div>
+        <div><dt>片上温度（当前 / 最低 / 最高）</dt><dd id="temperature">—</dd></div>
+        <div><dt>CPU 核 0</dt><dd id="cpu0">—</dd></div>
+        <div><dt>CPU 核 1</dt><dd id="cpu1">—</dd></div>
+        <div><dt>FreeRTOS 任务数</dt><dd id="task-count">—</dd></div>
+        <div><dt>P4–C5 链路</dt><dd id="hosted-link">—</dd></div>
+        <div><dt>网页响应耗时（最近 / 最大）</dt><dd id="web-timing">—</dd></div>
+        <div class="identity"><dt>应用 ELF SHA-256</dt><dd><code id="elf-sha">—</code></dd></div>
+        <div class="identity"><dt>近期启动记录</dt><dd id="reboot-history">—</dd></div>
+      </dl>
+      <div class="memory-scroll" role="region" aria-labelledby="memory-title" tabindex="0">
+        <table>
+          <caption id="memory-title">内存使用</caption>
+          <thead><tr>
+            <th scope="col">区域</th><th scope="col">空闲</th><th scope="col">总量</th>
+            <th scope="col">最低空闲</th><th scope="col">最大空闲块</th>
+          </tr></thead>
+          <tbody>
+            <tr id="heap"><th scope="row">普通堆</th><td>—</td><td>—</td><td>—</td><td>—</td></tr>
+            <tr id="internal"><th scope="row">内部 RAM</th><td>—</td><td>—</td><td>—</td><td>—</td></tr>
+            <tr id="dma"><th scope="row">内部 DMA</th><td>—</td><td>—</td><td>—</td><td>—</td></tr>
+            <tr id="psram"><th scope="row">PSRAM</th><td>—</td><td>—</td><td>—</td><td>—</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <details id="task-details">
+        <summary>FreeRTOS 任务明细</summary>
+        <p id="tasks-status" role="status"></p>
+        <div class="memory-scroll" role="region" aria-labelledby="tasks-caption" tabindex="0">
+          <table>
+            <caption id="tasks-caption">任务快照</caption>
+            <thead><tr><th scope="col">名称</th><th scope="col">编号</th><th scope="col">绑定核</th>
+              <th scope="col">状态</th><th scope="col">优先级</th><th scope="col">最小栈余量</th></tr></thead>
+            <tbody id="tasks-rows"></tbody>
+          </table>
+        </div>
+      </details>
+    </section>
+    <section aria-labelledby="coredump-title">
+      <h2 id="coredump-title">崩溃转储</h2>
+      <details id="coredump-panel">
+        <summary>查看保存状态</summary>
+        <p id="coredump-status" role="status">尚未读取</p>
+        <button id="coredump-refresh" type="button">重新检查</button>
+      </details>
+    </section>
+    <section aria-labelledby="report-title">
+      <header>
+        <h2 id="report-title">诊断报告</h2>
+        <button id="report-download" type="button">下载 JSON 报告</button>
+      </header>
+      <p id="report-status" role="status"></p>
+    </section>
+    <section class="ota" aria-labelledby="ota-title">
+      <h2 id="ota-title">本地固件更新</h2>
+      <details id="ota-panel">
+        <summary>查看槽位和上传固件</summary>
+        <dl>
+          <div><dt>当前构建</dt><dd id="ota-current">—</dd></div>
+          <div><dt>下次启动槽</dt><dd id="ota-boot">—</dd></div>
+          <div class="identity"><dt>备用槽</dt><dd id="ota-target">—</dd></div>
+        </dl>
+        <form id="ota-form" class="wifi-form">
+          <label>ESP32-P4 应用镜像 <input id="ota-file" type="file" accept=".bin"></label>
+          <label>应用镜像的 SHA-256
+            <input id="ota-hash" type="text" maxlength="64" spellcheck="false" autocomplete="off" aria-describedby="ota-hash-help">
+          </label>
+          <small id="ota-hash-help">从构建校验记录复制 64 位 SHA-256。请选择应用镜像 <code>firmware.bin</code>。</small>
+          <div class="wifi-actions">
+            <button id="ota-upload" type="submit" disabled>上传至备用槽</button>
+            <button id="ota-cancel" type="button" disabled hidden>取消待上传</button>
+            <button id="ota-switch" type="button" disabled>切换至备用槽并重启</button>
+            <button id="ota-refresh" type="button">刷新槽位</button>
+          </div>
+          <p id="ota-status" role="status"></p>
+        </form>
+      </details>
+    </section>
+    <section aria-labelledby="online-ota-title">
+      <h2 id="online-ota-title">在线升级状态</h2>
+      <details id="online-ota-panel">
+        <summary>查看 P4 与 Madrid 状态</summary>
+        <dl>
+          <div><dt>P4</dt><dd id="online-ota-p4">—</dd></div>
+          <div><dt>Madrid</dt><dd id="online-ota-madrid">—</dd></div>
+        </dl>
+        <button id="online-ota-refresh" type="button">刷新</button>
+      </details>
+    </section>
+    <section aria-labelledby="restart-title">
+      <h2 id="restart-title">设备重启</h2>
+      <details>
+        <summary>重启管理设备</summary>
+        <p>设备重启期间，管理热点会暂时断开。</p>
+        <button id="restart-request" type="button">确认重启</button>
+        <p id="restart-status" role="status"></p>
+      </details>
+      <details id="factory-reset-panel">
+        <summary>清除本地首次设置</summary>
+        <p>重新启动后会再次显示首次设置。Wi‑Fi 和固件槽位会保留。</p>
+        <p>设备号 <code id="factory-reset-id">—</code></p>
+        <form id="factory-reset-form" class="wifi-form">
+          <label>输入上方设备号以确认<input id="factory-reset-input" autocomplete="off" spellcheck="false" maxlength="12"></label>
+          <div class="wifi-actions">
+            <button id="factory-reset-submit" type="submit" disabled>清除并重启</button>
+            <button id="factory-reset-refresh" type="button">查询进度</button>
+          </div>
+          <p id="factory-reset-status" role="status"></p>
+        </form>
+      </details>
+    </section>
+  </main>
+  <script>
+    "use strict";
+
+    function setText(id, value) {
+      document.getElementById(id).textContent = value;
+    }
+
+    function formatUptime(seconds) {
+      const days = Math.floor(seconds / 86400);
+      const hours = Math.floor(seconds / 3600) % 24;
+      const minutes = Math.floor(seconds / 60) % 60;
+      const clock = [hours, minutes, seconds % 60].map(value => String(value).padStart(2, "0")).join(":");
+      return days ? days + " 天 " + clock : clock;
+    }
+
+    function setConnection(connection, state, label) {
+      if (connection.dataset.state !== state) {
+        connection.dataset.state = state;
+        connection.textContent = label;
+      }
+    }
+
+    function renderStatus(data) {
+      if (!data || typeof data.firmwareVersion !== "string" || !data.firmwareVersion ||
+          !Number.isSafeInteger(data.uptime) || data.uptime < 0) {
+        throw new Error("Invalid status response");
+      }
+      setText("version", data.firmwareVersion);
+      setText("uptime", formatUptime(data.uptime));
+    }
+
+    function formatBytes(bytes) {
+      if (!Number.isSafeInteger(bytes) || bytes < 0) return "—";
+      if (bytes >= 1048576) return (bytes / 1048576).toFixed(1) + " MiB";
+      if (bytes >= 1024) return (bytes / 1024).toFixed(1) + " KiB";
+      return bytes + " B";
+    }
+
+    function formatCpu(cpu, core) {
+      if (!cpu || !Number.isInteger(cpu.activeCoreCount)) return "—";
+      if (core >= cpu.activeCoreCount) return "未启动";
+      if (cpu.warmingUp) return "采样中";
+      const tenths = core === 0 ? cpu.core0Tenths : cpu.core1Tenths;
+      return cpu.valid && Number.isInteger(tenths) && tenths >= 0 && tenths <= 1000
+        ? (tenths / 10).toFixed(1) + "%"
+        : "不可用";
+    }
+
+    function renderMemoryRow(id, pool, unavailable) {
+      const values = ["free", "total", "minimum", "largest"].map(key => formatBytes(pool[key]));
+      if (unavailable) values[0] = unavailable;
+      document.querySelectorAll("#" + id + " td").forEach((cell, index) => {
+        cell.textContent = values[index];
+      });
+    }
+
+    function renderDiagnostics(data) {
+      if (!data || typeof data.device?.chipModel !== "string" ||
+          typeof data.device.chipRevision !== "string" || typeof data.reset?.reason !== "string" ||
+          typeof data.temperature?.valid !== "boolean" ||
+          !data.memory?.heap || !data.memory.internal || typeof data.memory.psram?.present !== "boolean") {
+        throw new Error("Invalid diagnostics response");
+      }
+      const {device, reset, temperature, memory} = data;
+      setText("chip", device.chipModel + " rev " + device.chipRevision);
+      setText("elf-sha", /^[a-f0-9]{64}$/i.test(device.appElfSha256) ? device.appElfSha256 : "—");
+      setText("reset", reset.reason + (Number.isInteger(reset.code) ? " (" + reset.code + ")" : ""));
+      const coreReasons = [reset.rawCpu0Reason, reset.rawCpu1Reason];
+      setText("raw-reset", coreReasons.every(value => typeof value === "string") ? coreReasons.join(" / ") : "—");
+      setText("boot-session", /^[a-f0-9]{16}$/i.test(device.bootSessionId) ? device.bootSessionId : "—");
+      const sessions = data.rebootHistory?.sessions;
+      const recent = Array.isArray(sessions) ? sessions.slice(0, 3).map(session => {
+        const reason = session.terminationKnown === false ? "原因未知" : session.terminatedBy?.reason ?? "原因未知";
+        const duration = Number.isSafeInteger(session.estimatedUptimeMs)
+          ? " · 至少 " + formatUptime(Math.floor(session.estimatedUptimeMs / 1000)) : "";
+        return "#" + session.bootSequence + " " + reason + duration;
+      }) : [];
+      setText("reboot-history", recent.length ? recent.join("；") : "暂无留存记录");
+      const readings = [temperature.currentCx10, temperature.minCx10, temperature.maxCx10];
+      const formatted = temperature.valid && readings.every(Number.isInteger)
+        ? readings.map(value => (value / 10).toFixed(1)).join(" / ") + " °C"
+        : "读取失败";
+      setText("temperature", formatted);
+      setText("cpu0", formatCpu(data.cpu, 0));
+      setText("cpu1", formatCpu(data.cpu, 1));
+      const taskCount = data.cpu?.taskCount;
+      setText("task-count", Number.isSafeInteger(taskCount) && taskCount >= 0 ? taskCount : "—");
+      const hosted = memory.networkFault?.hostedTransport;
+      const linkStates = {unknown: "等待链路事件", up: "已连接", down: "已断开", fault: "链路故障"};
+      const link = hosted?.available === true && Object.hasOwn(linkStates, hosted.state)
+        ? linkStates[hosted.state] : "状态不可用";
+      const failures = hosted?.available === true && Number.isSafeInteger(hosted.failureCount)
+        ? " · 本次启动故障 " + hosted.failureCount + " 次" : "";
+      const previous = hosted?.previous;
+      const retained = previous?.valid === true && Number.isSafeInteger(previous.firstAtMs)
+        ? " · 上次启动后 " + formatUptime(Math.floor(previous.firstAtMs / 1000)) + " 首次故障" : "";
+      setText("hosted-link", link + failures + retained);
+      const web = data.loops?.web;
+      setText("web-timing", Number.isSafeInteger(web?.lastHandleUs) && Number.isSafeInteger(web.maxHandleUs)
+        ? web.lastHandleUs + " / " + web.maxHandleUs + " µs" : "—");
+      renderMemoryRow("heap", memory.heap);
+      renderMemoryRow("internal", memory.internal);
+      renderMemoryRow("dma", {
+        free: memory.internal.dmaFree,
+        minimum: memory.internal.dmaMinimum,
+        largest: memory.internal.dmaLargest,
+      });
+      renderMemoryRow("psram", memory.psram.present ? memory.psram : {},
+        memory.psram.present ? "" : "未检测到");
+    }
+
+    async function fetchStatus(url, options = {}, timeoutMs = 4000) {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), timeoutMs);
+      try {
+        const response = await fetch(url, {...options, cache: "no-store", signal: controller.signal});
+        if (!response.ok) throw new Error("Status request failed");
+        return await response.json();
+      } finally {
+        clearTimeout(timeout);
+      }
+    }
+
+    const taskDetails = document.getElementById("task-details");
+    const taskRows = document.getElementById("tasks-rows");
+    let taskRequest = 0;
+    taskDetails.addEventListener("toggle", async () => {
+      const currentRequest = ++taskRequest;
+      if (!taskDetails.open) return;
+      setText("tasks-status", "正在读取");
+      taskRows.replaceChildren();
+      try {
+        const data = await fetchStatus("/system_status?tasks=1");
+        if (!Array.isArray(data?.tasks)) throw new Error("Invalid task response");
+        if (currentRequest !== taskRequest || !taskDetails.open) return;
+        for (const task of data.tasks) {
+          const row = taskRows.insertRow();
+          const values = [task.name || "—", task.number, task.core === -1 ? "未绑定" : task.core,
+            task.state, task.priority, formatBytes(task.stackHighWater)];
+          for (const value of values) row.insertCell().textContent = value ?? "—";
+        }
+        setText("tasks-status", data.tasksTruncated ? "任务快照不完整" : "");
+      } catch {
+        if (currentRequest === taskRequest && taskDetails.open) setText("tasks-status", "任务明细读取失败");
+      }
+    });
+
+    function pollStatus(url, interval, indicatorId, render) {
+      const connection = document.getElementById(indicatorId);
+      let refreshTimer;
+      let requestInFlight = false;
+      let refreshQueued = false;
+
+      async function refresh() {
+        if (document.hidden) return;
+        if (otaBusy || diagnosticExportBusy || managementRestartBusy) {
+          clearTimeout(refreshTimer);
+          refreshTimer = setTimeout(refresh, interval);
+          return;
+        }
+        if (requestInFlight) {
+          refreshQueued = true;
+          return;
+        }
+        clearTimeout(refreshTimer);
+        requestInFlight = true;
+        const started = performance.now();
+        try {
+          render(await fetchStatus(url), started);
+          setConnection(connection, "ready", "已连接");
+        } catch {
+          setConnection(connection, "error", "读取失败，正在重试");
+        } finally {
+          requestInFlight = false;
+          const delay = refreshQueued ? 0 : interval;
+          refreshQueued = false;
+          if (!document.hidden) refreshTimer = setTimeout(refresh, delay);
+        }
+      }
+
+      document.addEventListener("visibilitychange", () => {
+        clearTimeout(refreshTimer);
+        if (!document.hidden) refresh();
+      });
+      refresh();
+      return refresh;
+    }
+
+    const wifiForm = document.getElementById("wifi-form");
+    const wifiNetworks = document.getElementById("wifi-networks");
+    const wifiSsid = document.getElementById("wifi-ssid");
+    const wifiPassword = document.getElementById("wifi-password");
+    const wifiMessage = document.getElementById("wifi-action-status");
+    const apPassword = document.getElementById("ap-password");
+    const apSave = document.getElementById("ap-save");
+    const apRestore = document.getElementById("ap-restore");
+    const apMessage = document.getElementById("ap-action-status");
+    const wifiControls = Object.fromEntries(["connect", "scan", "disconnect", "forget", "ap-auto-off"]
+      .map(action => [action, document.getElementById("wifi-" + action)]));
+    const apAutoOff = wifiControls["ap-auto-off"];
+    let wifiState;
+    let wifiBusy = false;
+    let scanRequestedAt = null;
+    let apRequestedAt = null;
+    let renderedNetworks;
+
+    function wifiFeedback(state, text) {
+      wifiMessage.dataset.state = state;
+      wifiMessage.textContent = text;
+    }
+
+    function apFeedback(state, text) {
+      apMessage.dataset.state = state;
+      apMessage.textContent = text;
+    }
+
+    function updateWifiControls() {
+      const blocked = wifiBusy || otaBusy || diagnosticExportBusy || managementRestartBusy || !wifiState ||
+        wifiState.apRestartPending || apRequestedAt !== null;
+      wifiControls.connect.disabled = blocked;
+      wifiControls.scan.disabled = blocked || scanRequestedAt !== null || wifiState.scanState === "scanning" ||
+        wifiState.connecting || wifiState.applyPending;
+      wifiControls.disconnect.disabled = blocked || wifiState.applyPending ||
+        !(wifiState.enabled || wifiState.connected || wifiState.connecting);
+      wifiControls.forget.disabled = blocked || wifiState.applyPending || !wifiState.savedSsid;
+      apAutoOff.disabled = blocked || wifiState.apAutoOffAvailable !== true;
+      wifiControls.scan.textContent = scanRequestedAt !== null || wifiState?.scanState === "scanning" ? "正在扫描" : "扫描网络";
+      apSave.disabled = blocked || !wifiState.apRunning || scanRequestedAt !== null || wifiState.scanState === "scanning";
+      apRestore.hidden = wifiState?.apDefaultPasswordAvailable !== true;
+      apRestore.disabled = apSave.disabled || apRestore.hidden;
+    }
+
+    function renderWifi(data, started) {
+      if (!data || typeof data.apRunning !== "boolean" || typeof data.connectionState !== "string" ||
+          !Array.isArray(data.networks)) throw new Error("Invalid Wi-Fi status response");
+      wifiState = data;
+      const phases = {disabled: "已停用", idle: "等待连接", backoff: "等待重试",
+        connecting: "正在连接", associated: "已关联，等待获取 IP", online: "已连接",
+        disconnecting: "正在切换", queued: "等待应用设置"};
+      const phase = Object.hasOwn(phases, data.connectionState) ? phases[data.connectionState] : "状态未知";
+      const retry = data.connectionState === "backoff" && Number.isInteger(data.retryInSec)
+        ? " · " + data.retryInSec + " 秒后重试" : "";
+      const autoOffNote = data.error === "ap_disable_failed" ? "关闭失败，等待重试" :
+        data.error === "ap_restore_failed" ? "恢复失败，等待重试" :
+        data.apDisableInSec > 0 ? data.apDisableInSec + " 秒后自动关闭" : "";
+      const apDetails = data.apRunning
+        ? [data.apSsid, data.apChannel ? "信道 " + data.apChannel : "", data.apClients + " 台设备"]
+        : ["未运行"];
+      setText("wifi-ap", [...apDetails, autoOffNote].filter(Boolean).join(" · "));
+      apAutoOff.checked = data.apAutoOffEnabled === true;
+      setText("wifi-sta", [data.savedSsid, phase + retry, data.connected ? data.ip : "", data.applyFailed ? "设置应用失败" : ""]
+        .filter(Boolean).join(" · "));
+
+      const networks = data.networks.filter(network => network && typeof network.ssid === "string" &&
+        network.ssid.length > 0 && Number.isInteger(network.rssi));
+      const key = JSON.stringify(networks);
+      if (key !== renderedNetworks) {
+        renderedNetworks = key;
+        const previous = wifiNetworks.value;
+        wifiNetworks.replaceChildren(new Option(networks.length ? "请选择一个网络" : "暂无扫描结果", ""));
+        for (const network of networks) {
+          const option = new Option(network.ssid + " · " + network.rssi + " dBm" +
+            (network.secure ? "" : " · 开放网络"), network.ssid);
+          option.disabled = !network.secure;
+          wifiNetworks.add(option);
+        }
+        if (networks.some(network => network.secure && network.ssid === previous)) wifiNetworks.value = previous;
+      }
+      if (scanRequestedAt !== null && started >= scanRequestedAt && data.scanState !== "scanning") {
+        scanRequestedAt = null;
+        wifiFeedback(data.error === "scan_failed" ? "error" : "ready",
+          data.error === "scan_failed" ? "扫描失败" : networks.length ? "扫描完成" : "未发现附近网络");
+      }
+      if (apRequestedAt !== null && started >= apRequestedAt && data.apRestartPending === false) {
+        apRequestedAt = null;
+        if (data.error === "ap_config_rolled_back") {
+          apFeedback("error", "改密未生效，热点继续使用原密码");
+        } else if (data.error === "ap_rollback_failed") {
+          apFeedback("error", "改密失败，设备未能恢复原热点设置");
+        } else {
+          apFeedback("ready", "热点密码已更新");
+        }
+      }
+      updateWifiControls();
+    }
+
+    async function postWifi(action, body, successText) {
+      if (wifiBusy || wifiControls[action].disabled) return;
+      wifiBusy = true;
+      updateWifiControls();
+      wifiFeedback("ready", "正在提交");
+      try {
+        const data = await fetchStatus("/wifi/" + action, {method: "POST", body});
+        if (data?.ok !== true) throw new Error("Wi-Fi operation failed");
+        if (action === "connect") wifiPassword.value = "";
+        if (action === "scan") scanRequestedAt = performance.now();
+        if (action === "ap-auto-off") {
+          wifiState.apAutoOffEnabled = data.apAutoOffEnabled === true;
+          apAutoOff.checked = wifiState.apAutoOffEnabled;
+        }
+        wifiFeedback("ready", data.restartRequired ? "设置已保存，重启设备后生效" : successText);
+        await refreshWifi();
+      } catch {
+        wifiFeedback("error", "设备未确认操作，请先查看连接状态");
+        await refreshWifi();
+      } finally {
+        wifiBusy = false;
+        updateWifiControls();
+      }
+    }
+
+    wifiNetworks.addEventListener("change", () => {
+      if (wifiNetworks.value) {
+        wifiSsid.value = wifiNetworks.value;
+        wifiPassword.value = "";
+        wifiPassword.focus();
+      }
+    });
+    wifiForm.addEventListener("submit", event => {
+      event.preventDefault();
+      const ssid = wifiSsid.value;
+      const password = wifiPassword.value;
+      if (!ssid || ssid.includes("\0") || new TextEncoder().encode(ssid).length > 32 ||
+          !/^[\x20-\x7e]{8,63}$/.test(password)) {
+        wifiFeedback("error", "SSID 必须为 1–32 字节，密码须为 8–63 位可打印 ASCII 字符");
+        return;
+      }
+      postWifi("connect", new URLSearchParams({ssid, password}), "凭据已保存，等待连接");
+    });
+    wifiControls.scan.addEventListener("click", () => postWifi("scan", undefined, "正在扫描"));
+    wifiControls.disconnect.addEventListener("click", () => postWifi("disconnect", undefined, "已请求断开，凭据已保留"));
+    wifiControls.forget.addEventListener("click", () => postWifi("forget", undefined, "已忘记外部网络"));
+    apAutoOff.addEventListener("change", () => {
+      const enabled = apAutoOff.checked;
+      apAutoOff.checked = wifiState?.apAutoOffEnabled === true;
+      postWifi("ap-auto-off", new URLSearchParams({enabled: enabled ? "1" : "0"}), "热点设置已保存");
+    });
+
+    async function changeApPassword(restore) {
+      if (restore ? apRestore.disabled : apSave.disabled) return;
+      const password = restore ? "" : apPassword.value;
+      if (!restore && !/^[\x20-\x7e]{8,63}$/.test(password)) {
+        apFeedback("error", "密码须为 8–63 位可打印 ASCII 字符");
+        return;
+      }
+      wifiBusy = true;
+      updateWifiControls();
+      apPassword.value = "";
+      apFeedback("ready", "正在提交。热点若断开，请使用新密码重新连接。");
+      try {
+        const data = await fetchStatus("/wifi/ap-config", {method: "POST", body: new URLSearchParams({password})});
+        if (data?.ok !== true || data.apRestartPending !== true) throw new Error("Unexpected AP response");
+        apRequestedAt = performance.now();
+        apFeedback("ready", "设备已接受请求。热点若断开，请重新连接后查看结果。");
+      } catch {
+        apFeedback("error", "未收到设备确认。热点若断开，请尝试重新连接后查看状态。");
+      } finally {
+        wifiBusy = false;
+        updateWifiControls();
+        await refreshWifi();
+      }
+    }
+
+    document.getElementById("ap-form").addEventListener("submit", event => {
+      event.preventDefault();
+      changeApPassword(false);
+    });
+    apRestore.addEventListener("click", () => changeApPassword(true));
+
+    const otaPanel = document.getElementById("ota-panel");
+    const otaFile = document.getElementById("ota-file");
+    const otaHash = document.getElementById("ota-hash");
+    const otaUpload = document.getElementById("ota-upload");
+    const otaCancel = document.getElementById("ota-cancel");
+    const otaSwitch = document.getElementById("ota-switch");
+    const otaRefresh = document.getElementById("ota-refresh");
+    const otaMessage = document.getElementById("ota-status");
+    const isSha256 = value => typeof value === "string" && /^[a-f0-9]{64}$/i.test(value);
+    const isOtaToken = value => typeof value === "string" && /^[a-f0-9]{32}$/i.test(value);
+    let otaStatus;
+    let otaSlot;
+    let otaBusy = false;
+    let otaReading = false;
+
+    function otaFeedback(state, text) {
+      otaMessage.dataset.state = state;
+      otaMessage.textContent = text;
+    }
+
+    function updateOtaControls() {
+      const blocked = otaReading || otaBusy || diagnosticExportBusy || managementRestartBusy || !isOtaToken(otaStatus?.token);
+      const ready = !blocked && otaStatus.bootMatchesRunning === true &&
+        otaStatus.pendingVerify === false && otaSlot?.busy === false;
+      otaUpload.disabled = !ready || otaStatus.maxSize <= 0;
+      otaSwitch.disabled = !ready || otaSlot.available !== true || !isSha256(otaSlot.image_sha256) ||
+        !Number.isInteger(otaSlot.address) || otaSlot.address <= 0;
+      otaCancel.hidden = otaStatus?.state !== "ready";
+      otaCancel.disabled = blocked || otaCancel.hidden;
+      otaRefresh.disabled = otaReading || otaBusy || diagnosticExportBusy || managementRestartBusy;
+    }
+
+    async function readOtaStatus() {
+      const status = await fetchStatus("/ota/status");
+      if (typeof status?.buildVersion !== "string" || !Number.isSafeInteger(status.maxSize) ||
+          typeof status.bootMatchesRunning !== "boolean" || typeof status.pendingVerify !== "boolean") {
+        throw new Error("Invalid OTA status");
+      }
+      const slot = await fetchStatus("/ota/slot", {}, 12000);
+      if (slot?.supported !== true || typeof slot.available !== "boolean" || typeof slot.busy !== "boolean") {
+        throw new Error("Invalid OTA slot");
+      }
+      otaStatus = status;
+      otaSlot = slot;
+      setText("ota-current", [status.buildVersion, status.slot].filter(Boolean).join(" · "));
+      setText("ota-boot", status.bootSlot || "—");
+      const empty = slot.error === "slot_empty" ? "空槽" : "无可用镜像";
+      const relations = {newer: "较新版本", older: "较旧版本", same: "相同构建", different_build: "同版本的其他构建"};
+      const relation = Object.hasOwn(relations, slot.releaseRelation) ? relations[slot.releaseRelation] : "";
+      setText("ota-target", [status.targetSlot, slot.available ? slot.version : empty,
+        slot.available ? relation : ""].filter(Boolean).join(" · "));
+    }
+
+    async function refreshOtaStatus() {
+      if (otaBusy || otaReading || diagnosticExportBusy || managementRestartBusy) return;
+      otaReading = true;
+      updateOtaControls();
+      otaFeedback("ready", "正在读取槽位");
+      try {
+        await readOtaStatus();
+        const message = !isOtaToken(otaStatus.token) ? "本地 OTA 未启用" :
+          otaStatus.pendingVerify ? "当前镜像仍在进行启动验证" :
+          !otaStatus.bootMatchesRunning ? "启动槽已变更，等待设备重启" : "已读取槽位";
+        otaFeedback("ready", message);
+      } catch {
+        otaStatus = null;
+        otaFeedback("error", "无法读取设备槽位");
+      } finally {
+        otaReading = false;
+        updateOtaControls();
+      }
+    }
+
+    async function runOta(operation) {
+      if (wifiBusy || apRequestedAt !== null || wifiState?.apRestartPending) {
+        otaFeedback("error", "请等待 Wi‑Fi 设置完成");
+        return;
+      }
+      otaBusy = true;
+      updateOtaControls();
+      updateWifiControls();
+      try {
+        await operation();
+      } catch {
+        otaStatus = null;
+        otaFeedback("error", "设备未确认此操作，请先刷新槽位确认结果");
+      } finally {
+        otaBusy = false;
+        updateOtaControls();
+        updateWifiControls();
+      }
+    }
+
+    function otaPost(path, token, body, headers = {}, timeoutMs = 15000) {
+      return fetchStatus("/ota/" + path, {
+        method: "POST", headers: {...headers, "X-T2CAN-OTA-Token": token}, body,
+      }, timeoutMs);
+    }
+
+    document.getElementById("ota-form").addEventListener("submit", event => {
+      event.preventDefault();
+      if (otaUpload.disabled) return;
+      const file = otaFile.files[0];
+      const digest = otaHash.value.trim().toLowerCase();
+      if (!file || file.size === 0 || file.size > otaStatus.maxSize || !isSha256(digest)) {
+        otaFeedback("error", "请选择容量范围内的应用镜像，并填写完整 SHA-256");
+        return;
+      }
+      runOta(async () => {
+        otaFeedback("ready", "正在申请上传");
+        const reservation = await otaPost("start", otaStatus.token, undefined, {
+          "X-P4-OTA-Size": String(file.size), "X-P4-OTA-SHA256": digest,
+        });
+        if (!isOtaToken(reservation?.token)) throw new Error("Invalid upload reservation");
+        otaFeedback("ready", "正在上传并校验备用槽");
+        const result = await otaPost("upload", reservation.token, file,
+          {"Content-Type": "application/octet-stream"}, 185000);
+        if (result?.ok !== true || result.staged !== true || result.bytes !== file.size) {
+          throw new Error("Upload unconfirmed");
+        }
+        otaFile.value = "";
+        otaHash.value = "";
+        otaFeedback("ready", "镜像已暂存。切换启动槽需要另行确认。");
+        // A failed status query must not change the outcome of an acknowledged write.
+        otaStatus = null;
+        try { await readOtaStatus(); } catch {}
+      });
+    });
+
+    otaSwitch.addEventListener("click", () => {
+      if (otaSwitch.disabled) return;
+      const {address, image_sha256} = otaSlot;
+      runOta(async () => {
+        const result = await otaPost("slot", otaStatus.token, new URLSearchParams({address, sha256: image_sha256}));
+        if (result?.ok !== true || (result.rebooting !== true && result.restartRequired !== true)) {
+          throw new Error("Slot change unconfirmed");
+        }
+        otaStatus = null;
+        otaFeedback("ready", result.rebooting ? "已切换启动槽，设备即将重启" : "已切换启动槽，需要手动重启设备");
+      });
+    });
+
+    otaCancel.addEventListener("click", () => {
+      if (otaCancel.disabled) return;
+      runOta(async () => {
+        const result = await otaPost("cancel", otaStatus.token);
+        if (result?.ok !== true) throw new Error("Cancellation unconfirmed");
+        otaFeedback("ready", "已取消待上传操作");
+        otaStatus = null;
+        try { await readOtaStatus(); } catch {}
+      });
+    });
+    otaRefresh.addEventListener("click", refreshOtaStatus);
+    otaPanel.addEventListener("toggle", () => { if (otaPanel.open) refreshOtaStatus(); });
+
+    const coredumpPanel = document.getElementById("coredump-panel");
+    const coredumpRefresh = document.getElementById("coredump-refresh");
+    const coredumpStatus = document.getElementById("coredump-status");
+    async function refreshCoredump() {
+      if (coredumpRefresh.disabled || otaBusy || diagnosticExportBusy) return;
+      coredumpRefresh.disabled = true;
+      setConnection(coredumpStatus, "loading", "正在读取");
+      try {
+        const data = await fetchStatus("/coredump/info", {}, 12000);
+        if (data?.available === true && Number.isSafeInteger(data.size) && data.size > 0 && isSha256(data.sha256)) {
+          const details = ["转储已通过校验", formatBytes(data.size)];
+          if (data.summaryAvailable === true) {
+            if (data.crashedTask) details.push("崩溃任务 " + data.crashedTask);
+            if (data.crashedAppElfSha256Prefix) details.push("ELF SHA-256 " + data.crashedAppElfSha256Prefix);
+          } else {
+            details.push("摘要不可用" + (data.summaryResult ? "（" + data.summaryResult + "）" : ""));
+          }
+          setConnection(coredumpStatus, "ready", details.join(" · "));
+        } else if (data?.imageCheckResult === "empty") {
+          setConnection(coredumpStatus, "empty", "未发现已保存转储");
+        } else if (data?.imageCheckResult === "disabled") {
+          setConnection(coredumpStatus, "disabled", "Flash 转储未启用");
+        } else {
+          setConnection(coredumpStatus, "error", "转储无法读取或校验失败");
+        }
+      } catch {
+        setConnection(coredumpStatus, "error", "转储状态读取失败");
+      } finally {
+        coredumpRefresh.disabled = false;
+      }
+    }
+    coredumpRefresh.addEventListener("click", refreshCoredump);
+    coredumpPanel.addEventListener("toggle", () => { if (coredumpPanel.open) refreshCoredump(); });
+
+    const reportDownload = document.getElementById("report-download");
+    const reportStatus = document.getElementById("report-status");
+    let diagnosticExportBusy = false;
+
+    async function captureReportSection(url, sessionId) {
+      const started = performance.now();
+      try {
+        const data = await fetchStatus(url, {}, 12000);
+        if (!data || typeof data !== "object" || Array.isArray(data)) throw new Error("Invalid section");
+        const id = sessionId(data);
+        return {
+          ok: true, durationMs: Math.round(performance.now() - started),
+          bootSessionId: typeof id === "string" && /^[a-f0-9]{16}$/i.test(id) ? id.toLowerCase() : null,
+          data,
+        };
+      } catch (error) {
+        return {
+          ok: false, durationMs: Math.round(performance.now() - started),
+          error: error?.name === "AbortError" ? "timeout" : "unavailable",
+        };
+      }
+    }
+
+    function downloadReport(report) {
+      const blob = new Blob([JSON.stringify(report, null, 2) + "\n"], {type: "application/json"});
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "esp32-p4-diagnostics-" + report.capturedAt.replace(/[:.]/g, "-") + ".json";
+      document.body.append(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 30000);
+    }
+
+    reportDownload.addEventListener("click", async () => {
+      if (diagnosticExportBusy) return;
+      if (otaBusy || wifiBusy || managementRestartBusy || apRequestedAt !== null || wifiState?.apRestartPending) {
+        setConnection(reportStatus, "wait", "请等待当前设备操作结束");
+        return;
+      }
+      diagnosticExportBusy = true;
+      reportDownload.disabled = true;
+      updateWifiControls();
+      updateOtaControls();
+      setConnection(reportStatus, "loading", "正在收集诊断信息");
+      try {
+        const fromRoot = data => data.bootSessionId;
+        const sections = {};
+        for (const [key, url, getId] of [
+          ["webMetrics", "/web_metrics", fromRoot],
+          ["systemStatus", "/system_status?tasks=1&history=1", data => data.device?.bootSessionId],
+          ["managementHealth", "/health", fromRoot],
+          ["coreDumpInfo", "/coredump/info", fromRoot],
+        ]) {
+          sections[key] = await captureReportSection(url, getId);
+        }
+        const captured = Object.values(sections).filter(section => section.ok);
+        if (!captured.length) {
+          setConnection(reportStatus, "error", "没有读到可导出的诊断信息");
+          return;
+        }
+        const ids = new Set(captured.map(section => section.bootSessionId).filter(Boolean));
+        const bootConsistency = ids.size > 1 ? "mixed" :
+          captured.length === Object.keys(sections).length && captured.every(section => section.bootSessionId)
+            ? "consistent" : "unverified";
+        downloadReport({formatVersion: 1, capturedAt: new Date().toISOString(), bootConsistency, sections});
+        setConnection(reportStatus, "downloaded", bootConsistency === "mixed"
+          ? "报告已下载。数据来自不同启动会话。"
+          : bootConsistency === "unverified" ? "报告已下载。部分数据缺失或会话未确认。" : "诊断报告已下载");
+      } catch {
+        setConnection(reportStatus, "error", "无法生成诊断报告");
+      } finally {
+        diagnosticExportBusy = false;
+        reportDownload.disabled = false;
+        updateWifiControls();
+        updateOtaControls();
+      }
+    });
+
+    const restartButton = document.getElementById("restart-request");
+    const restartStatus = document.getElementById("restart-status");
+    let managementRestartBusy = false;
+    const validSessionId = id => typeof id === "string" && /^[a-f0-9]{16}$/i.test(id);
+
+    async function waitForNewSession(previous) {
+      const deadline = performance.now() + 60000;
+      while (performance.now() < deadline) {
+        await new Promise(resolve => setTimeout(resolve, 1500));
+        try {
+          const state = await fetchStatus("/health");
+          if (state?.ok === true && validSessionId(state.bootSessionId) && state.bootSessionId !== previous) {
+            return true;
+          }
+        } catch {}
+      }
+      return false;
+    }
+
+    restartButton.addEventListener("click", async () => {
+      if (managementRestartBusy) return;
+      if (otaBusy || diagnosticExportBusy || wifiBusy || apRequestedAt !== null || wifiState?.apRestartPending) {
+        setConnection(restartStatus, "wait", "请等待当前设备操作结束");
+        return;
+      }
+      managementRestartBusy = true;
+      restartButton.disabled = true;
+      updateWifiControls();
+      updateOtaControls();
+      setConnection(restartStatus, "submitting", "正在提交重启请求");
+      try {
+        const result = await fetchStatus("/reboot", {method: "POST"});
+        if (result?.ok !== true || result.rebooting !== true || !validSessionId(result.bootSessionId)) {
+          throw new Error("Restart unconfirmed");
+        }
+        setConnection(restartStatus, "waiting", "请求已受理，等待设备重新连接");
+        otaStatus = null;
+        const confirmed = await waitForNewSession(result.bootSessionId);
+        setConnection(restartStatus, confirmed ? "ready" : "unconfirmed", confirmed
+          ? "已确认设备重新启动"
+          : "设备已接受请求，暂未确认重新启动。请检查管理热点连接。");
+      } catch {
+        setConnection(restartStatus, "error", "没有收到重启确认，请先检查设备状态");
+      } finally {
+        managementRestartBusy = false;
+        restartButton.disabled = false;
+        updateWifiControls();
+        updateOtaControls();
+      }
+    });
+
+    const onboarding = document.getElementById("onboarding");
+    const onboardingNew = document.getElementById("onboarding-new");
+    const onboardingLater = document.getElementById("onboarding-later");
+
+    async function loadOnboarding() {
+      const status = await fetchStatus("/onboarding/status");
+      if (status?.ok !== true || typeof status.completed !== "boolean") throw new Error("Invalid onboarding status");
+      onboarding.hidden = status.completed;
+      onboardingNew.disabled = status.completed;
+      onboardingLater.disabled = status.completed;
+      if (!status.completed) {
+        setText("onboarding-message", status.wifi_connected
+          ? "外部网络已连接，可以完成设置。"
+          : "可以先配置外部 Wi‑Fi，也可以离线完成设置。");
+      }
+    }
+
+    async function completeOnboarding(choice) {
+      if (onboardingNew.disabled || otaBusy || wifiBusy || managementRestartBusy ||
+          diagnosticExportBusy || apRequestedAt !== null) return;
+      onboardingNew.disabled = true;
+      onboardingLater.disabled = true;
+      setText("onboarding-message", "正在保存设置");
+      try {
+        const result = await fetchStatus("/onboarding/complete", {
+          method: "POST", body: new URLSearchParams({choice}),
+        });
+        if (result?.ok !== true || result.completed !== true || result.choice !== choice ||
+            result.persistence !== "stored") throw new Error("Setup unconfirmed");
+        onboarding.hidden = true;
+      } catch {
+        try { await loadOnboarding(); } catch {}
+        if (!onboarding.hidden) {
+          setText("onboarding-message", "还没有确认保存，请检查设备连接后重试。");
+          onboardingNew.disabled = false;
+          onboardingLater.disabled = false;
+        }
+      }
+    }
+
+    onboardingNew.addEventListener("click", () => completeOnboarding("new"));
+    onboardingLater.addEventListener("click", () => completeOnboarding("later"));
+    function initializeOnboarding() {
+      loadOnboarding().catch(() => setTimeout(initializeOnboarding, 5000));
+    }
+    initializeOnboarding();
+
+    const resetPanel = document.getElementById("factory-reset-panel");
+    const resetConfirm = document.getElementById("factory-reset-input");
+    const resetButton = document.getElementById("factory-reset-submit");
+    const resetMessage = document.getElementById("factory-reset-status");
+    let resetStatus;
+
+    function updateResetButton() {
+      resetButton.disabled = managementRestartBusy || !resetStatus || resetStatus.phase === "pending_reboot" ||
+        resetConfirm.value.trim().toLowerCase() !== resetStatus.device_id;
+    }
+
+    async function readResetStatus() {
+      const state = await fetchStatus("/factory-reset/status");
+      if (state?.ok !== true || state.scope !== "local_onboarding" ||
+          !validSessionId(state.boot_id) || !isOtaToken(state.token) || !/^[a-f0-9]{12}$/.test(state.device_id)) {
+        throw new Error("Invalid reset status");
+      }
+      resetStatus = state;
+      setText("factory-reset-id", state.device_id);
+      updateResetButton();
+      return state;
+    }
+
+    async function refreshResetStatus() {
+      if (managementRestartBusy || otaBusy || diagnosticExportBusy) return;
+      try {
+        const {phase} = await readResetStatus();
+        const messages = {idle: "可以提交清除请求", pending_reboot: "请求待重启",
+          completed: "上一次清除已完成", failed: "上一次清除未完成"};
+        setConnection(resetMessage, phase, messages[phase] || "状态未知");
+      } catch {
+        resetStatus = null;
+        updateResetButton();
+        setConnection(resetMessage, "error", "无法读取清除状态");
+      }
+    }
+
+    resetPanel.addEventListener("toggle", () => { if (resetPanel.open) refreshResetStatus(); });
+    resetConfirm.addEventListener("input", updateResetButton);
+    document.getElementById("factory-reset-refresh").addEventListener("click", refreshResetStatus);
+    document.getElementById("factory-reset-form").addEventListener("submit", async event => {
+      event.preventDefault();
+      if (resetButton.disabled || otaBusy || wifiBusy || diagnosticExportBusy || apRequestedAt !== null) return;
+      const {device_id, boot_id, token} = resetStatus;
+      const request_id = "factory-reset-" + boot_id;
+      managementRestartBusy = true;
+      updateResetButton();
+      updateWifiControls();
+      updateOtaControls();
+      setConnection(resetMessage, "submitting", "正在提交清除请求");
+      try {
+        const result = await fetchStatus("/factory-reset", {
+          method: "POST", headers: {"X-T2CAN-OTA-Token": token},
+          body: new URLSearchParams({confirmation: "factory_reset", device_id, request_id}),
+        });
+        if (result?.ok !== true || result.phase !== "pending_reboot" || result.request_id !== request_id) {
+          throw new Error("Reset unconfirmed");
+        }
+        resetConfirm.value = "";
+        resetStatus = {...resetStatus, phase: "pending_reboot"};
+        if (result.restartRequired === true) {
+          setConnection(resetMessage, "pending_reboot", "请求已保存，需要手动重启设备");
+          return;
+        }
+        setConnection(resetMessage, "pending_reboot", "请求已保存，等待设备重新连接");
+        if (await waitForNewSession(boot_id)) {
+          const state = await readResetStatus();
+          if (state.device_id === device_id && state.request_id === request_id &&
+              state.boot_id !== boot_id && state.phase === "completed") {
+            setConnection(resetMessage, "completed", "已确认清除完成");
+            try { await loadOnboarding(); } catch {}
+            return;
+          }
+        }
+        setConnection(resetMessage, "unconfirmed", "暂未确认清除结果，请查询进度");
+      } catch {
+        resetStatus = null;
+        setConnection(resetMessage, "error", "未收到清除确认，请先查询进度");
+      } finally {
+        managementRestartBusy = false;
+        updateResetButton();
+        updateWifiControls();
+        updateOtaControls();
+      }
+    });
+
+    const onlineOtaPanel = document.getElementById("online-ota-panel");
+    const onlineOtaRefresh = document.getElementById("online-ota-refresh");
+    async function refreshOnlineOta() {
+      if (onlineOtaRefresh.disabled || otaBusy || managementRestartBusy || diagnosticExportBusy) return;
+      onlineOtaRefresh.disabled = true;
+      try {
+        for (const family of ["p4", "madrid"]) {
+          const id = "online-ota-" + family;
+          setText(id, "正在读取");
+          try {
+            const state = await fetchStatus("/ota/online/status?family=" + family);
+            if (state?.family !== family || typeof state.online !== "boolean") throw new Error("Invalid online status");
+            const upstream = state.online ? "Wi‑Fi 上游已连接" : "Wi‑Fi 上游未连接";
+            const provider = state.supported === false ? "升级源未配置"
+              : state.latestValid ? "服务端版本 " + state.latestVersion : "尚无服务端版本";
+            setText(id, upstream + " · " + provider + (state.resourceBusy ? " · 设备正在处理固件操作" : ""));
+          } catch {
+            setText(id, "在线升级状态读取失败");
+          }
+        }
+      } finally {
+        onlineOtaRefresh.disabled = false;
+      }
+    }
+    onlineOtaPanel.addEventListener("toggle", () => { if (onlineOtaPanel.open) refreshOnlineOta(); });
+    onlineOtaRefresh.addEventListener("click", refreshOnlineOta);
+
+    pollStatus("/status_fast", 5000, "connection", renderStatus);
+    pollStatus("/system_status", 10000, "diagnostics-connection", renderDiagnostics);
+    const refreshWifi = pollStatus("/wifi/status", 2000, "wifi-status", renderWifi);
+  </script>
+</body>
+</html>

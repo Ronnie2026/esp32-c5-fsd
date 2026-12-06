@@ -1,0 +1,8 @@
+/artifacts/
+/build/
+/managed_components/
+/.pio/
+/sdkconfig
+/sdkconfig.old
+/sdkconfig.p4
+__pycache__/
