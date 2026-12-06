@@ -49,6 +49,20 @@
    # 或在已配好 Ninja 缓存的机器上执行:
    .\tools\build-p4.ps1 -OutputDirectory .\artifacts\new-build
    ```
+3. **截至 `v0.58.1` 尚未完善的明日待办清单（按优先级排序）**：
+   - **P0（纯软件，明天优先做）：C 固件真机后端 JSON 字段与原版「T-2CAN FSD 设置」UI 1:1 对齐**
+     - 目前仅 `pc_simulator.py` 已对齐以下 7 处响应结构；ESP32-P4 固件 C 代码仍为早期精简字段，需同步补全以免真机页面提示读取/格式错误：
+       1. [vehicle_protocol.c](main/vehicle_protocol.c)：补齐 `formatVersion: 4`、`cachedArchitecture` 与 `active`/`resolved` 嵌套字段；
+       2. [vehicle_cabin.c](main/vehicle_cabin.c)：`/driver_profiles` 补 `drivers[]`、`/api/seat/scenes` 确保 `occupiedSlot`/`emptySlot` 默认落入 `5..9` 或 `255`、`/config/uss_radar` 补 `gearUss*` 字段、`/ambient_config` 对齐原版高级设置字段（解决 `安全驾驶功能 -> 高级设置` 长期显示“正在读取设置”）；
+       3. `GET /health`：补齐 `tempValid`、`tempLevel`、`chipTempCx10` 字段，确保真机主页「设备温度」卡片直接显示温度而非“读取失败”。
+   - **P1（纯软件）：普通错误日志落盘与网页导出**
+     - `ESP_LOGW`/`ESP_LOGE` 目前仅走串口（RAM/文件文本日志缓存区目前为 `0` B；仅 Coredump 占 `64 KiB` Flash、CAN 录制占 `320 KiB` PSRAM、Web 诊断占 24 条 RAM）。`spiffs` 分区（`3,968 KiB`）当前仅用 `40` B，剩余超过 `3.8 MiB`，可直接挂载 `esp_log_set_vprintf()` 做 `16 KiB` RAM 环形缓存 + `/spiffs` `64–128 KiB` 双文件轮转（`error.log` / `error.log.1`）并提供网页下载入口。
+   - **P2（按需扩展）：遥测微调与中文语音 PCM 资产**
+     - `/torque_nag/status` 中的 `observedTorqueCentiNm` / `targetTorqueCentiNm` 目前为 `0` 占位；[audio_prompt.c](main/audio_prompt.c) 目前为方波提示音，若需真人语音可替换为 PCM/WAV 资产。
+   - **硬件到手后必做（硬件与台架联调）**：
+     - 配置真实 `P4_I2S_BCLK/WS/DOUT_GPIO`（当前 `-1`）、对接 BLE 避障扫描输入源（P4 无内置射频，需经 C5 或外部串口）、核对板卡预置 ESP32-C5 协处理器固件、注入实际云端 `https://` 与 NVS 验签公钥（`p4_ota_sec/pub_pem`）；
+     - 依次执行上电串口检查（SDIO/TWAI 引脚/SPIFFS/OTA 回退）、`listen-only` 实车 CAN 录包回放、桌面 USB-CAN 分析仪双板发帧时序对拍。
+   - **二进制发布产物**：`v0.58.1` 编译产物已同步保存至根目录 `../releases/v0.58.1/` 并打好 Tag `v0.58.1`，另一台电脑 `git pull` 后可直接刷写调试。
 
 #### v0.58.0 原版「T-2CAN FSD 设置」UI 集成交接（2026-12-06）
 
