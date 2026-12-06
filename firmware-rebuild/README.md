@@ -1,13 +1,14 @@
 # ESP32-P4 固件重建
 
 > [!WARNING]
-> **当前版本 `v0.57.0` 默认处于纯只读 `Listen-Only` 关闭发帧状态（可在管理页随时一键开启），已完成 CAN 核心全量模块与外围扩展模块（SPIFFS `B40NET/recordV1`、`/cloud/*` HTTPS 协议、OTA 签名校验与 Madrid 状态、I2S 语音提示、BLE 避障）的重构与 144 项离线验证，实机台架对比验收前切勿直接用于实车控制。**
+> **当前版本 `v0.58.0` 默认处于纯只读 `Listen-Only` 关闭发帧状态（可在顶部安全条随时一键开启），已嵌入原版「T-2CAN FSD 设置」主界面并完成 CAN 核心与外围扩展模块的重构及 144 项离线验证，实机台架对比验收前切勿直接用于实车控制。**
 > 完整安全与反编译缺漏审计（原版 `P2.3.0.3` 与重建版对比）请见根目录 [../README.md](../README.md)。
 
-## 当前状态与工程结构（v0.57.0）
+## 当前状态与工程结构（v0.58.0）
 
-- **最新归档基线**：`artifacts/0.57.0/`（基于 ESP-IDF `6.1.1`，目标 `ESP32-P4 rev 3.1` / `16 MiB Flash`，与 `../reference-firmware/` 中的参考分区表逐字节一致；阶段交接见 [HANDOFF.md](HANDOFF.md)）。
-- **外围扩展模块与 CAN 核心进展（`v0.53.0`–`v0.57.0`）**：
+- **最新归档基线**：`artifacts/0.58.0/`（基于 ESP-IDF `6.1.1`，目标 `ESP32-P4 rev 3.1` / `16 MiB Flash`，与 `../reference-firmware/` 中的参考分区表逐字节一致；阶段交接见 [HANDOFF.md](HANDOFF.md)）。
+- **前端主界面与模块进展（`v0.53.0`–`v0.58.0`）**：
+  - `v0.58.0` 将原版 `embedded-web.html.txt`（`T-2CAN FSD 设置`）迁入 [dashboard.html](main/dashboard.html)（`992,271` 字节），在页面顶部整合 `#canTxSafetyBar`（`/api/can/tx-switch`），同步更新 [pc_simulator.py](tools/pc_simulator.py) 并在内置浏览器实测通过。
   - `v0.57.0` 新增 [spiffs_storage.c](main/spiffs_storage.c)（SPIFFS `/spiffs` + `B40NET/recordV1` + CRC32）、[firmware_manifest_verify.c](main/firmware_manifest_verify.c)（`mbedtls_pk_verify` 清单验签 + Madrid 状态）、[audio_prompt.c](main/audio_prompt.c)（`esp_driver_i2s` PCM 提示音）与 [ble_obstacle.c](main/ble_obstacle.c)（BLE 避障告警状态机）；完善 [management_cloud.c](main/management_cloud.c) 的 `/cloud/config`、`/cloud/settings/conflict` 与 `esp_http_client` HTTPS 上行，在 [dashboard.html](main/dashboard.html) 增加外围扩展面板，并新增 [test_peripherals_v057.py](tools/test_peripherals_v057.py)（`29/29` 断言通过）。
   - `v0.56.0` 新增 [can_helpers.c](main/can_helpers.c)（`FUN_ram_480fd3d8` `0x3EE`/`0x3E8`/`0x257`/`0x2F8`/`0x39B`/`0x045`、`FUN_ram_480fcd0a` `0x255`/`0x12B`、`FUN_ram_480fbd8a` `0x346` 三采样消抖），为 [can_gateway.c](main/can_gateway.c) 补全跨总线主动镜像转发队列 `can_gw_task`，在 [can_control_loop.c](main/can_control_loop.c) 展开 `0x273` 三路子状态机与 `100ms` 周期重发调度，并新增 [test_can_helpers_and_gw.py](tools/test_can_helpers_and_gw.py)（`33/33` 断言通过）。
   - `v0.55.0` 新增 [can_control_loop.c](main/can_control_loop.c)（对照 `FUN_ram_4811d176`、`FUN_ram_4807d7d4`）：实现 ISR 静态队列缓冲、急停/listen-only/总线在线/5000ms 冷却/Drive 挡位(`300ms`)/DAS `0x399` 校验和(`500ms`) 安全预检与 24-bit `seq24` 提交门控，并新增 [test_can_control_loop.py](tools/test_can_control_loop.py)（`41/41` 断言通过）。

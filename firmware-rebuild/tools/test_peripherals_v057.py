@@ -133,7 +133,7 @@ def test_v057_source_wiring() -> int:
         assert tok in main_c, f"Missing {tok} in main.c"
 
     dash = (MAIN_DIR / "dashboard.html").read_text(encoding="utf-8")
-    for tok in ("peripherals-panel", "/cloud/test", "/fsd_records/subtotal/reset"):
+    for tok in ("T-2CAN FSD", "/api/can/tx-switch", "/cloud/test", "/fsd_records/subtotal/reset"):
         assert tok in dash, f"Missing {tok} in dashboard.html"
     return 17
 

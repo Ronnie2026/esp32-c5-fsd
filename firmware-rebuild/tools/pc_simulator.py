@@ -666,6 +666,10 @@ class SimulatorHandler(BaseHTTPRequestHandler):
                 self._send_json(200, {"ok": True, "conflict": False, "localRevision": 1, "cloudRevision": 1})
                 return
 
+            if path == "/device/identity":
+                self._send_json(200, {"ok": True, "deviceId": "SIM-P4-0001", "device_id": "SIM-P4-0001"})
+                return
+
             if path == "/driver_profiles":
                 self._send_json(200, {"profiles": SIM.driver_profiles})
                 return

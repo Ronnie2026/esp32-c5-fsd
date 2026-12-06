@@ -2,7 +2,7 @@
 
 > [!CAUTION]
 > **高风险安全警告 — 未完成台架与实车 4 阶段验证前严禁直接控车！**
-> 1. 当前重建固件（`v0.57.0`）**已完成 CAN 核心功能全量闭环与外围扩展模块（SPIFFS `B40NET/recordV1`、`/cloud/*` HTTPS 协议、OTA 清单验签与 Madrid 状态、I2S 语音提示、BLE 避障、管理页外围面板）的源码重构与 144 项离线测试**，尚未在真实 ESP32-P4 + ESP32-C5 硬件与台架 USB-CAN 环境下实机联调。
+> 1. 当前重建固件（`v0.58.0`）**已嵌入原版「T-2CAN FSD 设置」主界面（含顶部 CAN 安全发送开关条），并完成 CAN 核心全量闭环与外围扩展模块重构（144 项离线测试全过）**，尚未在真实 ESP32-P4 + ESP32-C5 硬件与台架 USB-CAN 环境下实机联调。
 > 2. **运行时 CAN 发送开关（`v0.52.1` 起默认关闭，可在线一键开启）**：[Kconfig.projbuild](firmware-rebuild/main/Kconfig.projbuild) 与 [sdkconfig.defaults](firmware-rebuild/sdkconfig.defaults) 默认设置 `CONFIG_P4_ALLOW_UNVERIFIED_CAN_TX` 为**关闭（`n` / `listen-only`）**，首次上电默认纯只读监听、物理层不发任何报文以保证最大安全；可在管理页「CAN 发送开关」或 `GET/POST /api/can/tx-switch`（持久化至 NVS `p4_can/tx_enabled`）随时一键开启/关闭。
 > 3. **CAN 核心拼图已闭合（`v0.56.0`）**：已按照 Ghidra `can-tx-core-decompile.txt` 完成 **`can_gateway.c`（24 槽过滤 + 跨总线主动转发）、`can_helpers.c`（`0x3EE`/`0x3E8`/`0x257`/`0x255`/`0x12B`/`0x346`）、`can_control_loop.c`（安全预检 + `0x273` 三路子状态机 + `100ms` 周期调度）与 `can_tx_encoder.c`（7 路核心 TX ID 重编码 + Rolling Counter）**，并通过 115 项离线仿真校验（`test_can_parity.py` + `test_can_control_loop.py` + `test_can_helpers_and_gw.py`）；外围 BLE 与语音/TTS 驱动按聚焦策略暂不合入。
 
@@ -88,15 +88,15 @@ idf.py build
 
 ---
 
-## 3. 原版 BIN (`P2.3.0.3`) 与重建版 (`0.57.0`) 对比与反编译缺漏审计
+## 3. 原版 BIN (`P2.3.0.3`) 与重建版 (`0.58.0`) 对比与反编译缺漏审计
 
 ### 3.1 基础镜像与分区结构对比
-| 对比维度 | 原版 `P2.3.0.3` 样本 | 重建版 `0.57.0` | 核对结论 |
+| 对比维度 | 原版 `P2.3.0.3` 样本 | 重建版 `0.58.0` | 核对结论 |
 | :--- | :--- | :--- | :--- |
 | 分区表（`0x8000`） | `nvs` / `otadata` / `app0`(6 MiB) / `app1`(6 MiB) / `spiffs`(3968 KiB) / `coredump`(64 KiB) | `partitions.csv` 与原版 `0x8000` 逐字节一致 | **100% 一致** |
 | SDK 与工具链 | ESP-IDF `v5.5.5`（2026-11-27 编译） | ESP-IDF `6.1.1` | 跨大版本重建，驱动 API 有差异 |
-| 应用 OTA 体积 | `3,037,328` 字节（`.text` `2,129,760` B，`.rodata` `660,692` B） | `1,229,312` 字节（`0x12c200`） | **已含 CAN 核心 + SPIFFS/Cloud/OTA 验签/I2S/BLE 源码；差值主要为 `1.04 MB` 原版网页资产与 SDK 差异** |
-| 内嵌网页大小 | `1,045,183` 字节（`embedded-web.html.txt`） | `61,000+` 字节（`main/dashboard.html`，含 CAN 开关与外围面板） | 保留精简快响应管理页与安全开关；原厂大网页保留在 `analysis-P2.3.0.3/embedded-web.html.txt` |
+| 应用 OTA 体积 | `3,037,328` 字节（`.text` `2,129,760` B，`.rodata` `660,692` B） | `2,218,800` 字节（`0x21db30`） | **已含原版 992 KB 主界面 + CAN 核心 + SPIFFS/Cloud/OTA 验签/I2S/BLE** |
+| 内嵌网页大小 | `1,045,183` 字节（`embedded-web.html.txt`） | `992,271` 字节（`main/dashboard.html`，`T-2CAN FSD 设置` + CAN 发送开关） | **已恢复原版完整主界面并保留安全开关** |
 | C5 协处理器镜像 | LineFlash 中未扫描到独立 ESP32-C5 标准镜像 | 未包含 C5 固件 | 依赖板卡预置兼容 ESP-Hosted 协处理器固件 |
 
 ### 3.2 HTTP 路由覆盖对比
