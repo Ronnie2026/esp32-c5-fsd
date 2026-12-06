@@ -8,7 +8,7 @@ idf_component_register(SRCS "main.c" "system_status.c" "board_diagnostics.c"
                             "management_auth.c" "management_cloud.c"
                             "firmware_online_status.c" "firmware_release.c" "can_bus.c"
                             "can_recorder.c" "vehicle_protocol.c" "vehicle_features.c" "vehicle_cabin.c"
-                            "can_experiment.c" "tesla_can.c" "can_gateway.c" "can_tx_encoder.c"
+                            "can_experiment.c" "tesla_can.c" "can_gateway.c" "can_tx_encoder.c" "can_control_loop.c"
                        INCLUDE_DIRS "."
                        EMBED_FILES "dashboard.html"
                        REQUIRES app_update esp_app_format esp_driver_twai esp_event esp_http_client esp_http_server

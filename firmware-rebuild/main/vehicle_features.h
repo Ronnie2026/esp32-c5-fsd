@@ -5,7 +5,15 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+typedef struct {
+    uint8_t assist_mode;
+    bool fsd_auto_start;
+    bool rear_fog_enabled;
+    bool speed_target_enabled;
+} vehicle_feature_flags_t;
+
 void vehicle_features_init(void);
+vehicle_feature_flags_t vehicle_features_get_flags(void);
 
 esp_err_t assist_mode_config_handler(httpd_req_t *request);
 esp_err_t v14_activation_mode_config_handler(httpd_req_t *request);

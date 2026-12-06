@@ -409,15 +409,17 @@ esp_err_t gateway_status_handler(httpd_req_t *request)
     (void)request;
     can_gateway_stats_t gw = can_gateway_snapshot();
     bool connected = (gw.total_rx > 0);
-    char body[256];
+    char body[320];
     snprintf(body, sizeof(body),
              "{\"ok\":true,\"enabled\":%s,\"connected\":%s,\"canTxAllowed\":%s,"
              "\"totalRx\":%lu,\"whitelistedRx\":%lu,\"droppedRx\":%lu,"
+             "\"staleDropped\":%lu,\"dupDropped\":%lu,"
              "\"busMatched\":[%lu,%lu,%lu]}",
              cfg.gateway_enabled ? "true" : "false", connected ? "true" : "false",
              can_bus_tx_allowed() ? "true" : "false",
              (unsigned long)gw.total_rx, (unsigned long)gw.whitelisted_rx,
              (unsigned long)gw.dropped_rx,
+             (unsigned long)gw.stale_dropped, (unsigned long)gw.dup_dropped,
              (unsigned long)gw.bus_matched[0], (unsigned long)gw.bus_matched[1],
              (unsigned long)gw.bus_matched[2]);
     return send_json(request, "200 OK", body);

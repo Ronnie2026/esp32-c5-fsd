@@ -12,6 +12,7 @@
 #include "board_runtime.h"
 #include "board_temperature.h"
 #include "can_bus.h"
+#include "can_control_loop.h"
 #include "can_experiment.h"
 #include "can_gateway.h"
 #include "can_recorder.h"
@@ -88,6 +89,7 @@ void app_main(void)
     vehicle_cabin_init();
     can_experiment_init();
     tesla_can_init();
+    can_control_loop_init();
 
     esp_netif_t *access_point = management_network_start();
     if (access_point == NULL) {

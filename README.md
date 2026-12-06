@@ -2,9 +2,9 @@
 
 > [!CAUTION]
 > **高风险安全警告 — 未完成台架与实车 4 阶段验证前严禁直接控车！**
-> 1. 当前重建固件（`v0.54.0`）**尚未与原厂参考固件 `P2.3.0.3` 实现完整功能等价**（应用镜像约 `1.18 MB` vs 原版 `3.04 MB`），且尚未在真实 ESP32-P4 + ESP32-C5 硬件上完成端到端联调。
+> 1. 当前重建固件（`v0.55.0`）**已完成核心 CAN 车控闭环的静态反编译、C 语言重构与离线模拟全链路验证**，但应用总体积仍精简（约 `1.18 MB` vs 原版 `3.04 MB`，刻意裁减了 BLE/TTS/云端/完整原版前端等外围模块），且尚未在真实 ESP32-P4 + ESP32-C5 硬件与台架 USB-CAN 环境下实机联调。
 > 2. **运行时 CAN 发送开关（`v0.52.1` 起默认关闭，可在线一键开启）**：[Kconfig.projbuild](firmware-rebuild/main/Kconfig.projbuild) 与 [sdkconfig.defaults](firmware-rebuild/sdkconfig.defaults) 默认设置 `CONFIG_P4_ALLOW_UNVERIFIED_CAN_TX` 为**关闭（`n` / `listen-only`）**，首次上电默认纯只读监听、物理层不发任何报文以保证最大安全；可在管理页「CAN 发送开关」或 `GET/POST /api/can/tx-switch`（持久化至 NVS `p4_can/tx_enabled`）随时一键开启/关闭。
-> 3. 车控相关模块（协议、FSD/AP 辅助功能、座舱、雷达与语音等）目前已按 Ghidra 复原 **`can_tx_encoder.c`（`FUN_ram_48074f78` TX 帧重写器）与 `can_gateway.c`（3 路白名单过滤）**，并在全部车控/CAN 写接口启用 `management_auth_is_authenticated` 鉴权拦截；但主动发送周期调度闭环、BLE 与语音驱动仍待反编译补齐。
+> 3. **核心车控闭环（`v0.55.0`）**：已按照 Ghidra `can-tx-core-decompile.txt` 完成 **`can_gateway.c`（24 槽去重保鲜过滤）+ `can_control_loop.c`（安全预检门控 + `can_ctrl_task` 闭环调度）+ `can_tx_encoder.c`（TX 帧重写器与 Rolling Counter）** 重建，并通过 82 项离线 parity/闭环测试（`test_can_parity.py` + `test_can_control_loop.py`）；外围 BLE 与语音/TTS 驱动按聚焦策略暂不合入。
 
 ---
 
@@ -88,14 +88,14 @@ idf.py build
 
 ---
 
-## 3. 原版 BIN (`P2.3.0.3`) 与重建版 (`0.54.0`) 对比与反编译缺漏审计
+## 3. 原版 BIN (`P2.3.0.3`) 与重建版 (`0.55.0`) 对比与反编译缺漏审计
 
 ### 3.1 基础镜像与分区结构对比
-| 对比维度 | 原版 `P2.3.0.3` 样本 | 重建版 `0.54.0` | 核对结论 |
+| 对比维度 | 原版 `P2.3.0.3` 样本 | 重建版 `0.55.0` | 核对结论 |
 | :--- | :--- | :--- | :--- |
 | 分区表（`0x8000`） | `nvs` / `otadata` / `app0`(6 MiB) / `app1`(6 MiB) / `spiffs`(3968 KiB) / `coredump`(64 KiB) | `partitions.csv` 与原版 `0x8000` 逐字节一致 | **100% 一致** |
 | SDK 与工具链 | ESP-IDF `v5.5.5`（2026-11-27 编译） | ESP-IDF `6.1.1` | 跨大版本重建，驱动 API 有差异 |
-| 应用 OTA 体积 | `3,037,328` 字节（`.text` `2,129,760` B，`.rodata` `660,692` B） | `1,178,864` 字节（`0x11fcf0`） | **尚差约 `1.86 MB` 代码与资产未复原** |
+| 应用 OTA 体积 | `3,037,328` 字节（`.text` `2,129,760` B，`.rodata` `660,692` B） | `1,182,272` 字节（`0x120a40`） | **核心车控闭环已就绪；外围 BLE/音频/云端 UI 等约 `1.85 MB` 未含** |
 | 内嵌网页大小 | `1,045,183` 字节（`embedded-web.html.txt`） | `57,800+` 字节（`main/dashboard.html`，含 CAN 发送开关） | 当前仅覆盖基础管理、诊断与 CAN 开关界面，车控/云端/自动泊车 UI 尚未合入 |
 | C5 协处理器镜像 | LineFlash 中未扫描到独立 ESP32-C5 标准镜像 | 未包含 C5 固件 | 依赖板卡预置兼容 ESP-Hosted 协处理器固件 |
 
@@ -109,17 +109,17 @@ idf.py build
 | `management_*`, `wifi_*`, `board_*`, `system_status.c`, `firmware_*` | 已按反编译结果重写 C 逻辑 | **尚未在真实 P4+C5 板卡联调验证**（如 SDIO 链路、OTA 回退、RTC 故障留存、C5/Madrid 联调） |
 | `can_bus.c` | 3 路 TWAI + 3 套引脚表 + 自动探测 + 代际计数 + **运行时 NVS 持久化发帧开关 `GET/POST /api/can/tx-switch`** | 默认关闭（`listen-only` 只读，可随时一键开启 `normal`）；总线故障恢复与实车长时间压力尚待实机验证 |
 | `can_recorder.c` | PSRAM CAN 帧缓冲与 CSV 导出 | 依赖实车/模拟器输入验证 |
-| `tesla_can.c` / `can_tx_encoder.c` | `v0.51.0`–`v0.54.0` 已按 Ghidra 1:1 对齐 RX 解码（`0x118`/`0x31A`/`0x273`/`0x3F5`/`0x399`/`0x3A1`/`0x389`/`0x2BA`/`0x293`/`0x286`）与 **`FUN_ram_48074f78` TX 帧重写器**（`0x350`/`0x439`/`0x43A`/`0x3C2`/`0x102`/`0x36B`/`0x3A1` + Rolling Counter + `test_can_parity.py` 41 项单元测试通过） | 已具备与原版 bit-exact 的底层帧编码器与 `can_bus_tx_allowed()` 双锁提交入口；上层周期调度器 `FUN_ram_4807d7d4` 仍待接入 |
-| `can_gateway.c` | `v0.53.0` 新增：对照 `FUN_ram_4815910c`（lines 2665–2689）实现 3 路总线白名单过滤与 `/gateway/status` 实时 RX 统计 | 被动统计与白名单已对齐，主动跨总线转发队列与调度 `FUN_ram_4807c66a` 仍待转译 |
+| `tesla_can.c` / `can_tx_encoder.c` / `can_control_loop.c` | `v0.51.0`–`v0.55.0` 已按 Ghidra 1:1 对齐 RX 解码（`0x118`/`0x31A`/`0x273`/`0x3F5`/`0x399`/`0x3A1`/`0x389`/`0x2BA`/`0x293`/`0x286`）、**`FUN_ram_48074f78` TX 帧重写器**与 **`FUN_ram_4811d176`+`FUN_ram_4807d7d4` 核心车控安全预检/闭环调度任务**（`test_can_parity.py` 41 项 + `test_can_control_loop.py` 41 项离线全过） | 核心 CAN 闭环代码与离线校验已全部完成；待真机/台架实测 CAN 时序与实车录包 |
+| `can_gateway.c` | `v0.53.0`–`v0.55.0`：对照 `FUN_ram_4807c66a` 实现 3 路 x 8 槽（24 槽）精确映射、`2500ms` 保鲜与单调/防重放过滤，并在 `/gateway/status` 暴露 `staleDropped` / `dupDropped` | 跨总线硬件镜像透传仍待实机总线验证 |
 | `can_experiment.c` | 预设管理 + 监听/验证 + **`confirmedGeneration` 代际强校验** + 随 `/api/can/tx-switch` 运行时切换放行/禁止 + **`v0.54.0` 全写接口 `401` 鉴权拦截** | 主动发帧周期循环调优仍待实机/实车联调 |
 | `management_auth.c` / `management_cloud.c` | `v0.50.0`–`v0.54.0` 实现 `/auth/*`、`/ota/authorize*`、`/management/status`、`/fsd_records/*`、`/cloud/*`，并将 `management_auth_is_authenticated` 接入 **`can_bus` / `can_experiment` / `vehicle_features` / `vehicle_cabin` / `vehicle_protocol`** 全部写接口 | `/cloud/*` 远端上行协议仍待进一步反编译联调 |
-| `vehicle_protocol.c` / `vehicle_features.c` / `vehicle_cabin.c` | 配置持久化 + 全写接口 `401` 鉴权拦截 + `/torque_nag/status` 接入 `0x399` 阻塞诊断 + `/autopark/*` 状态 + `/gateway/status` 实时统计 | **仍无 CAN TX 周期闭环调度**；原版 **BLE 避障**、**音频/TTS** 与自动控制状态机（`FUN_ram_4807d7d4` 等）仍待转译接入 `can_tx_submit_rewritten()` |
+| `vehicle_protocol.c` / `vehicle_features.c` / `vehicle_cabin.c` | 配置持久化 + 全写接口 `401` 鉴权拦截 + `vehicle_features_get_flags()` 对接车控闭环 + `/torque_nag/status` 实时暴露 `controlArmed` / `sessionEpoch` / `lastTxSeq` / `controlBlockReason` + `/autopark/*` 状态 + `/gateway/status` 实时统计 | **核心车控 CAN 闭环已接入 `can_control_loop.c`**；外围 **BLE 避障**、**音频/TTS** 与原厂大网页 UI 按聚焦策略暂缓恢复 |
 
 ### 3.4 反编译工作覆盖进度与缺口（`analysis-P2.3.0.3/`）
 目前仓库已留存的反编译记录：
 - 已反编译留档：版本接口、`/wifi/status`、ESP-Hosted SDIO GPIO 配置、`/management/status`、64 条路由清单元数据、**`can-and-auth-decompile.txt`**（CAN 主引擎 `FUN_ram_4815910c` 等 30 个函数）、第 2 批 **`handlers-batch2-decompile.txt`**（`/auth/*`、`/ota/authorize`、`/coredump.bin`、`/autopark/*`、`/torque_nag/status` 等 10 个核心业务回调，2,787 行），以及第 3 批 **`can-tx-core-decompile.txt`**（`can_tx_rewriter` `0x48074f78`、`can_tx_scheduler` `0x4807d7d4`、`can_gateway_filter` `0x4807c66a`、`0x273` 控制动作与 TX 前置校验等 10 个核心函数，2,240 行）。
-- **尚未完成 C 语言还原的其余反编译缺口**：
-  1. 将 `can-tx-core-decompile.txt` 中的周期调度器 `FUN_ram_4807d7d4` 与跨总线主动转发 `FUN_ram_4807c66a` 转译落盘（`FUN_ram_48074f78` TX 帧重写器已于 `v0.54.0` 在 `can_tx_encoder.c` 落盘并通过 `test_can_parity.py` 41 项校验）；
-  2. FSD 自动激活、Autopilot、扭矩提示（`torque_nag`）、Autopark、后雾灯、限速偏移等全部安全敏感控制状态机；
-  3. 蓝牙（NimBLE/BLE）、语音提示（WAV/PCM/TTS）、SPIFFS 文件读写、`B40NET/recordV1` 存储格式；
-  4. OTA 清单独立验签格式、Madrid（ESP32-C5）在线协同升级协议及云端上行 `/cloud/*`（历史车控/CAN 写接口鉴权拦截已于 `v0.54.0` 全部接通）。
+- **尚未合入与待上板验证清单（聚焦核心车控后）**：
+  1. **板卡与台架四步验证（核心车控已具备源码，待硬件到手实施）**：上电串口确认 P4↔C5 SDIO、`listen-only` 实车录包回放校验、桌面 USB-CAN 台架对比原版发出帧；
+  2. 原版车控核心函数（`FUN_ram_48074f78`、`FUN_ram_4807c66a`、`FUN_ram_4811d176`、`FUN_ram_4807d7d4`、`FUN_ram_480c7882`/`48107100`/`4811667c` 核心预检）已全部完成静态分析转译并接入核心闭环；
+  3. 蓝牙（NimBLE/BLE）、语音提示（WAV/PCM/TTS）、SPIFFS 文件读写、`B40NET/recordV1` 存储格式（非核心外围，暂缓）；
+  4. OTA 清单独立验签格式、Madrid（ESP32-C5）在线协同升级协议及云端上行 `/cloud/*`（非核心外围，暂缓）。

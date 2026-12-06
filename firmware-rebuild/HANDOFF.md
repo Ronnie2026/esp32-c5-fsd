@@ -4,9 +4,9 @@
 
 每完成一个模块，验证后立即更新本交接。记录改动、镜像路径和哈希、已验证与待验证事项，以及下一步入口。若额度即将用尽，先记录当前工作区状态和仍在运行的任务，再开始下一步。
 
-最近完成的是 **0.54.0 CAN TX 重编码器、全写接口鉴权对齐与阶段归档**。此前已从空目录验证 0.32.0 能离线构建，结果见 [ESP32-P4 离线空目录构建](#esp32-p4-离线空目录构建)。
+最近完成的是 **0.55.0 核心车控闭环（24 槽网关过滤、安全前置预检、TX 调度闭环与离线全链路测试）**。此前已从空目录验证 0.32.0 能离线构建，结果见 [ESP32-P4 离线空目录构建](#esp32-p4-离线空目录构建)。
 
-目标是把 P2.3.0.3 的已确认功能逐个重建成可维护的 ESP-IDF 工程，按功能组产出可校验的 ESP32-P4 镜像。当前本地构建基线为 **0.54.0**（已推送 GitHub `main`）。完整原固件功能及板上等效性仍待验证。
+目标是把 P2.3.0.3 的已确认功能逐个重建成可维护的 ESP-IDF 工程，按功能组产出可校验的 ESP32-P4 镜像。当前本地构建基线为 **0.55.0**（已推送 GitHub `main`）。核心车控闭环代码与离线全链路校验已就绪，板上硬件与实车录包联调待硬件到手后按清单验收。
 
 - 工作目录为 `C:\Users\benbe\Documents\ChatGPT\esp32`。源码在 `firmware-rebuild\main`，从 `main.c`、`dashboard.html` 和 [README](README.md) 开始。
 - Ghidra 项目为 `analysis-P2.3.0.3\P4-Firmware-RV32.gpr`，程序名为 `p4-import.elf`。目录中还有七个原始段、提取的网页及版本路由的反编译和指令追踪记录。
@@ -15,14 +15,31 @@
 
 ## 已通过的基线
 
-| 项目 | 0.54.0 的结果 |
+| 项目 | 0.55.0 的结果 |
 | --- | --- |
-| [应用镜像](artifacts/0.54.0/firmware.bin) | `1,178,864` 字节（`0x11fcf0`），SHA-256 `4284217CAB08CB26AC7F4097241A2C270526EFD06D46FD4F48654CA1636F55D3` |
-| [合并镜像](artifacts/0.54.0/firmware.factory.bin) | `0x12fcf0` 字节，SHA-256 `05C828ECE9753B934BAC83B2F8A8AE85A397C29DEEF8BE54C48D97A0002DAF7A` |
-| [分区表](artifacts/0.54.0/partitions.bin) | 与原版 `0x8000` 逐字节一致，SHA-256 `6731888B421C3946DAC16356659877021E0F46DBD1C55ABAFA17989EB7265387` |
-| CAN 一致性单元测试 | `tools/test_can_parity.py` 41/41 断言全过（`0x350`/`0x439`/`0x43A`/`0x3C2`/`0x102`/`0x36B`/`0x3A1` TX 重编码 + Rolling Counter + `0x293`/`0x399`/`0x286`/`0x3A1` 校验和 + 鉴权接线静态审计） |
+| [应用镜像](artifacts/0.55.0/firmware.bin) | `1,182,272` 字节（`0x120a40`），SHA-256 `C4566A3ED4A7C1C24A588E6E12C9BDA80A63C1A5C29073C0CF6437CCFB4A763A` |
+| [合并镜像](artifacts/0.55.0/firmware.factory.bin) | `0x130a40` 字节，SHA-256 `FD664E98E98A399A913DBABAEC9931F732F8031B0447EC2C92A7D641D0FB58E8` |
+| [分区表](artifacts/0.55.0/partitions.bin) | 与原版 `0x8000` 逐字节一致，SHA-256 `6731888B421C3946DAC16356659877021E0F46DBD1C55ABAFA17989EB7265387` |
+| CAN TX 编码一致性 | `tools/test_can_parity.py` 41/41 断言全过（`0x350`/`0x439`/`0x43A`/`0x3C2`/`0x102`/`0x36B`/`0x3A1` TX 重编码 + Rolling Counter + `0x293`/`0x399`/`0x286`/`0x3A1` 校验和 + 鉴权接线静态审计） |
+| 核心车控闭环离线测试 | `tools/test_can_control_loop.py` 41/41 断言全过（`FUN_ram_4807c66a` 24 槽过滤/去重/`2500ms` 保鲜、`FUN_ram_4811d176` 档位/`0x399` 校验和/`300ms`+`500ms` 时效/冷却窗/退防会话递增、`listen-only` 零泄漏 + `normal` 模式 16 周期 Rolling Counter 0x0->0xF->0x0 全链路闭环） |
 
-### v0.48.0–v0.54.0 阶段交接（2026-12-06）
+### v0.55.0 核心车控闭环交接（2026-12-06）
+
+1. **本阶段聚焦与完成项（专攻核心 CAN 车控闭环）**：
+   - **`can_bus.c` RX Tap 扩容**：`MAX_RX_TAPS` 从 `4` 扩至 `8`，确保 `can_recorder`、`can_gateway`、`can_experiment`、`tesla_can`、`can_control_loop` 5 个只读监听回调无静默丢弃。
+   - **`can_gateway.c/.h`（对齐 `FUN_ram_4807c66a`）**：实现 3 路总线 x 8 槽（共 24 槽）精确槽位映射 `can_gateway_slot_for()`、`2500ms` 帧新鲜度拦截（`staleDropped`）、总线级与单槽单调时间戳防重放/去重（`dupDropped`），并在 `GET /gateway/status` 实时暴露。
+   - **`vehicle_features.c/.h`**：新增只读开关快照接口 `vehicle_features_get_flags()` 供车控任务无锁消费，并在 `GET /torque_nag/status` 暴露实时闭环遥测字段（`controlArmed`、`sessionEpoch`、`rewrittenCount`、`txSubmittedCount`、`txBlockedListenOnly`、`lastTxSeq`、`controlBlockReason`）。
+   - **`can_control_loop.c/.h`（对齐 `FUN_ram_4811d176` + `FUN_ram_4807d7d4` + `FUN_ram_480c7882`/`48107100`/`4811667c`）**：
+     - ISR 回调 `can_control_rx_tap` 只入静态 FreeRTOS 队列（depth 16），不在中断内发帧或阻塞。
+     - 独立 FreeRTOS 任务 `can_ctrl_task` 消费候选帧（`0x350`/`0x439`/`0x43A`/`0x3C2`/`0x102`/`0x36B`/`0x3A1`）及反馈帧（`0x229`/`0x249`/`0x3C2`），执行安全前置预检：急停 quiesce 校验、NVS `tx_enabled` 开关校验、3 路总线代际在线、5000ms 抑制冷却 `can_control_trigger_inhibit()`、挡位必须为 Drive（`gear == 4` 且 `<300ms`）、DAS `0x399` 校验和合法且 `<500ms`；退防时递增 `session_epoch`，放行时生成 24-bit 递增序列号 `((mask << 24) | seq24)` 并调用 `can_tx_submit_rewritten()`。
+     - 由 [main.c](main/main.c) `can_control_loop_init()` 在启动时挂载运行。
+2. **下一阶段入口（硬件到手后 4 步验收）**：
+   - 第一步（不上车）：备份原厂 Flash，刷入 `v0.55.0`（默认 `listen-only` 不发帧），截取串口日志核对 P4↔C5 SDIO（ESP-Hosted 3.0.10）、AP/OTA 回退与 3 路 TWAI 引脚探测。
+   - 第二步（不发帧录包）：用 `listen-only` 模式录入实车/原版板卡的挂挡、转向、AP/FSD、扭矩提示原始 CAN 帧，核对 `tesla_can.c` 解码及 `/torque_nag/status` `controlBlockReason`。
+   - 第三步（台架对比）：在桌面 USB-CAN 分析仪喂入模拟帧，开启管理页 `CAN 发送开关`，比对原版板与重建板发出帧内容与时序。
+   - （外围非核心模块 BLE / 语音 TTS / 完整原厂网页 UI / `/cloud/*` 按本次聚焦策略延后，待核心车控实机验证稳态后再决定是否补齐。）
+
+#### v0.48.0–v0.54.0 阶段交接（2026-12-06）
 
 1. **已完成模块与安全对齐（`0.48.0`–`0.54.0`）**：
    - **Ghidra 反编译存档（`analysis-P2.3.0.3/`）**：`can-and-auth-decompile.txt`（30 个 CAN/鉴权核心函数）、`handlers-batch2-decompile.txt`（2,787 行，`/auth/*`、`/ota/authorize*`、`/coredump.bin`、`/autopark/*`、`/torque_nag/status`）、`can-tx-core-decompile.txt`（2,240 行，`FUN_ram_48074f78` 等 10 个核心 TX/网关函数）。

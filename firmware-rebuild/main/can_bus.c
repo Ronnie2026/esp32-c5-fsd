@@ -98,7 +98,7 @@ static bool tx_enabled_runtime = true;
 static bool tx_enabled_runtime = false;
 #endif
 
-#define MAX_RX_TAPS 4
+#define MAX_RX_TAPS 8
 static can_rx_tap_cb_t rx_taps[MAX_RX_TAPS] = {NULL};
 static hot_id_entry_t hot_accum[HOT_ID_CAPACITY];
 static size_t hot_accum_count = 0;

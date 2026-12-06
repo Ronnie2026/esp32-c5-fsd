@@ -6,6 +6,7 @@
 #include "esp_log.h"
 #include "esp_timer.h"
 #include "can_bus.h"
+#include "can_control_loop.h"
 #include "firmware_online_status.h"
 #include "firmware_upload.h"
 #include "management_auth.h"
@@ -76,6 +77,17 @@ void vehicle_features_init(void)
         nvs_close(h);
     }
     feat_ready = true;
+}
+
+vehicle_feature_flags_t vehicle_features_get_flags(void)
+{
+    vehicle_feature_flags_t flags = {
+        .assist_mode = feat_cfg.assist_mode,
+        .fsd_auto_start = feat_cfg.fsd_auto_start_enabled,
+        .rear_fog_enabled = feat_cfg.rear_fog_enabled,
+        .speed_target_enabled = feat_cfg.custom_speed_enabled,
+    };
+    return flags;
 }
 
 static esp_err_t save_features(void)
@@ -358,15 +370,22 @@ esp_err_t torque_nag_status_handler(httpd_req_t *request)
     const char *block_reason = !tx_allowed ? "can-tx-locked"
         : (!das_seen ? "das-missing" : (!das_fresh ? "das-stale" : (!s.id_399_csum_ok ? "das-state" : "ready")));
 
-    char body[420];
+    can_control_status_t ctrl = can_control_status_snapshot();
+    char body[640];
     snprintf(body, sizeof(body),
         "{\"ok\":true,\"configuredEnabled\":false,\"effectiveEnabled\":false,\"canTxAllowed\":%s,"
         "\"phase\":\"disabled\",\"blockReason\":\"%s\","
         "\"dasSeen\":%s,\"dasValid\":%s,\"dasFresh\":%s,\"dasHos\":%u,\"dasFrameCount\":%lu,"
-        "\"dasAgeMs\":%lu,\"steeringAngleDeciDeg\":0,\"observedTorqueCentiNm\":0,\"targetTorqueCentiNm\":0}",
+        "\"dasAgeMs\":%lu,\"steeringAngleDeciDeg\":0,\"observedTorqueCentiNm\":0,\"targetTorqueCentiNm\":0,"
+        "\"controlArmed\":%s,\"sessionEpoch\":%lu,\"rewrittenCount\":%lu,\"txSubmittedCount\":%lu,"
+        "\"txBlockedListenOnly\":%lu,\"lastTxSeq\":%lu,\"controlBlockReason\":\"%s\"}",
         tx_allowed ? "true" : "false", block_reason,
         das_seen ? "true" : "false", das_valid ? "true" : "false", das_fresh ? "true" : "false",
-        (unsigned)s.das_hos, (unsigned long)s.id_399_count, (unsigned long)das_age_ms);
+        (unsigned)s.das_hos, (unsigned long)s.id_399_count, (unsigned long)das_age_ms,
+        ctrl.armed ? "true" : "false", (unsigned long)ctrl.session_epoch,
+        (unsigned long)ctrl.rewritten_count, (unsigned long)ctrl.tx_submitted_count,
+        (unsigned long)ctrl.tx_blocked_listen_only, (unsigned long)ctrl.tx_seq24,
+        ctrl.block_reason);
     return send_json(request, "200 OK", body);
 }
 
