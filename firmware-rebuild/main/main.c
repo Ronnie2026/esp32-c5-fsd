@@ -47,6 +47,20 @@ static esp_err_t status_fast_handler(httpd_req_t *request)
     return web_send_measured_json(request, "status_fast", body, length, started_us);
 }
 
+static esp_err_t captive_204_handler(httpd_req_t *request)
+{
+    httpd_resp_set_status(request, "204 No Content");
+    httpd_resp_set_hdr(request, "Cache-Control", "no-store");
+    return httpd_resp_send(request, NULL, 0);
+}
+
+static esp_err_t captive_hotspot_handler(httpd_req_t *request)
+{
+    httpd_resp_set_type(request, "text/html");
+    httpd_resp_set_hdr(request, "Cache-Control", "no-store");
+    return httpd_resp_sendstr(request, "<HTML><HEAD><TITLE>Success</TITLE></HEAD><BODY>Success</BODY></HTML>");
+}
+
 void app_main(void)
 {
     board_boot_start();
@@ -89,7 +103,7 @@ void app_main(void)
     config.if_name = &management_interface;
     config.open_fn = web_metrics_open_session;
     config.stack_size = 6144;
-    config.max_uri_handlers = 96;
+    config.max_uri_handlers = 112;
     ESP_ERROR_CHECK(httpd_start(&server, &config));
     management_network_start_ap_auto_off(server);
 
@@ -133,6 +147,20 @@ void app_main(void)
         .handler = board_coredump_info,
     };
     ESP_ERROR_CHECK(httpd_register_uri_handler(server, &coredump_route));
+    const httpd_uri_t coredump_bin_route = {
+        .uri = "/coredump.bin",
+        .method = HTTP_GET,
+        .handler = board_coredump_download_handler,
+    };
+    ESP_ERROR_CHECK(httpd_register_uri_handler(server, &coredump_bin_route));
+    const httpd_uri_t captive_routes[] = {
+        {.uri = "/gen_204", .method = HTTP_GET, .handler = captive_204_handler},
+        {.uri = "/generate_204", .method = HTTP_GET, .handler = captive_204_handler},
+        {.uri = "/hotspot-detect.html", .method = HTTP_GET, .handler = captive_hotspot_handler},
+    };
+    for (size_t i = 0; i < sizeof(captive_routes) / sizeof(captive_routes[0]); ++i) {
+        ESP_ERROR_CHECK(httpd_register_uri_handler(server, &captive_routes[i]));
+    }
     const httpd_uri_t wifi_status_route = {
         .uri = "/wifi/status",
         .method = HTTP_GET,

@@ -11,6 +11,8 @@ typedef struct {
     int64_t gear_ts_us;
     uint32_t gear_gen;
     uint32_t id_118_count;
+    uint32_t id_293_count;
+    bool id_293_csum_ok;
     uint32_t id_31a_count;
     bool state_31a_valid;
     uint8_t state_31a_a;
@@ -19,7 +21,11 @@ typedef struct {
     int64_t state_31a_ts_us;
     uint32_t state_31a_gen;
     uint32_t id_399_count;
+    bool id_399_csum_ok;
     uint8_t das_raw_b0;
+    uint8_t das_b3_bit0;
+    uint8_t das_b3_bit1;
+    uint8_t das_b3_bit2;
     uint32_t id_3f5_count;
     uint8_t lighting_b0;
     uint32_t id_3fd_count;
@@ -31,6 +37,8 @@ typedef struct {
     uint32_t id_273_count;
     uint32_t id_3c2_count;
     uint32_t id_286_count;
+    bool id_286_csum_ok;
+    uint8_t state_286_nibble;
     int64_t last_frame_us;
 } tesla_can_state_t;
 

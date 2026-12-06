@@ -14,6 +14,15 @@
 static portMUX_TYPE tesla_lock = portMUX_INITIALIZER_UNLOCKED;
 static tesla_can_state_t state;
 
+static inline uint8_t tesla_can_checksum(uint32_t id, const uint8_t *d, uint8_t csum_idx)
+{
+    uint8_t sum = (uint8_t)((id & 0xFFu) + ((id >> 8) & 0xFFu));
+    for (uint8_t i = 0; i < 8; ++i) {
+        if (i != csum_idx) sum = (uint8_t)(sum + d[i]);
+    }
+    return sum;
+}
+
 static void IRAM_ATTR tesla_rx_tap(uint8_t bus, const twai_frame_t *frame, int64_t ts_us)
 {
     if (frame == NULL || frame->header.ide || frame->header.rtr) return;
@@ -37,10 +46,20 @@ static void IRAM_ATTR tesla_rx_tap(uint8_t bus, const twai_frame_t *frame, int64
                 state.gear_gen = gen0;
                 state.gear_valid = true;
             }
+        } else if (id == 0x293) {
+            state.id_293_count++;
+            state.id_293_csum_ok = (dlc == 8 && d != NULL && d[7] == tesla_can_checksum(0x293, d, 7));
         } else if (id == 0x399) {
             state.id_399_count++;
             if (dlc >= 1 && d != NULL) {
                 state.das_raw_b0 = d[0];
+            }
+            bool ok = (dlc == 8 && d != NULL && d[7] == tesla_can_checksum(0x399, d, 7));
+            state.id_399_csum_ok = ok;
+            if (ok) {
+                state.das_b3_bit0 = d[3] & 0x01;
+                state.das_b3_bit1 = (d[3] >> 1) & 0x01;
+                state.das_b3_bit2 = (d[3] >> 2) & 0x01;
             }
         } else if (id == 0x3F5) {
             state.id_3f5_count++;
@@ -88,6 +107,11 @@ static void IRAM_ATTR tesla_rx_tap(uint8_t bus, const twai_frame_t *frame, int64
             state.id_3fd_count++;
         } else if (id == 0x286) {
             state.id_286_count++;
+            bool ok = (dlc == 8 && d != NULL && d[0] == tesla_can_checksum(0x286, d, 0));
+            state.id_286_csum_ok = ok;
+            if (ok) {
+                state.state_286_nibble = (uint8_t)((d[3] >> 1) & 0x0F);
+            }
         }
     }
     taskEXIT_CRITICAL_ISR(&tesla_lock);
@@ -137,12 +161,14 @@ esp_err_t tesla_can_telemetry_handler(httpd_req_t *request)
     int64_t now_us = esp_timer_get_time();
     uint32_t age_ms = s.last_frame_us > 0 ? (uint32_t)((now_us - s.last_frame_us) / 1000) : 0;
 
-    char body[768];
+    char body[1024];
     snprintf(body, sizeof(body),
         "{\"ok\":true,\"canTxAllowed\":%s,\"gearValid\":%s,\"gear\":%u,\"gearName\":\"%s\","
         "\"state31aValid\":%s,\"state31aA\":%u,\"state31aB\":%u,\"state31aMode\":%u,"
         "\"bit273Valid\":%s,\"bit273\":%u,\"edge273Count\":%lu,"
-        "\"lastFrameAgeMs\":%lu,\"counts\":{\"id118\":%lu,\"id31a\":%lu,\"id399\":%lu,"
+        "\"id293CsumOk\":%s,\"id399CsumOk\":%s,\"dasB3Bits\":[%u,%u,%u],"
+        "\"id286CsumOk\":%s,\"state286Nibble\":%u,"
+        "\"lastFrameAgeMs\":%lu,\"counts\":{\"id118\":%lu,\"id293\":%lu,\"id31a\":%lu,\"id399\":%lu,"
         "\"id3f5\":%lu,\"id3fd\":%lu,\"id273\":%lu,\"id3c2\":%lu,\"id286\":%lu},"
         "\"dasRawB0\":%u,\"lightingB0\":%u}",
         can_bus_tx_allowed() ? "true" : "false",
@@ -150,10 +176,13 @@ esp_err_t tesla_can_telemetry_handler(httpd_req_t *request)
         s.state_31a_valid ? "true" : "false", (unsigned)s.state_31a_a,
         (unsigned)s.state_31a_b, (unsigned)s.state_31a_mode,
         s.bit_273_valid ? "true" : "false", (unsigned)s.bit_273, (unsigned long)s.edge_273_count,
-        (unsigned long)age_ms, (unsigned long)s.id_118_count, (unsigned long)s.id_31a_count,
-        (unsigned long)s.id_399_count, (unsigned long)s.id_3f5_count, (unsigned long)s.id_3fd_count,
-        (unsigned long)s.id_273_count, (unsigned long)s.id_3c2_count, (unsigned long)s.id_286_count,
-        (unsigned)s.das_raw_b0, (unsigned)s.lighting_b0);
+        s.id_293_csum_ok ? "true" : "false", s.id_399_csum_ok ? "true" : "false",
+        (unsigned)s.das_b3_bit0, (unsigned)s.das_b3_bit1, (unsigned)s.das_b3_bit2,
+        s.id_286_csum_ok ? "true" : "false", (unsigned)s.state_286_nibble,
+        (unsigned long)age_ms, (unsigned long)s.id_118_count, (unsigned long)s.id_293_count,
+        (unsigned long)s.id_31a_count, (unsigned long)s.id_399_count, (unsigned long)s.id_3f5_count,
+        (unsigned long)s.id_3fd_count, (unsigned long)s.id_273_count, (unsigned long)s.id_3c2_count,
+        (unsigned long)s.id_286_count, (unsigned)s.das_raw_b0, (unsigned)s.lighting_b0);
 
     httpd_resp_set_type(request, "application/json");
     httpd_resp_set_hdr(request, "Cache-Control", "no-store");

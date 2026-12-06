@@ -131,3 +131,57 @@ esp_err_t board_coredump_info(httpd_req_t *request)
     }
     return error == ESP_OK ? httpd_resp_send(request, body, length) : error;
 }
+
+esp_err_t board_coredump_download_handler(httpd_req_t *request)
+{
+#if CONFIG_ESP_COREDUMP_ENABLE_TO_FLASH
+    size_t size = 0;
+    char sha256[65] = "";
+    const char *check_result = inspect_dump(&size, sha256);
+    if (size == 0) {
+        char body[160];
+        snprintf(body, sizeof(body), "{\"ok\":false,\"error\":\"%s\"}", check_result);
+        httpd_resp_set_status(request, "404 Not Found");
+        httpd_resp_set_type(request, "application/json");
+        httpd_resp_set_hdr(request, "Cache-Control", "no-store");
+        return httpd_resp_sendstr(request, body);
+    }
+
+    const esp_partition_t *partition = esp_partition_find_first(
+        ESP_PARTITION_TYPE_DATA, ESP_PARTITION_SUBTYPE_DATA_COREDUMP, NULL);
+    if (partition == NULL) {
+        httpd_resp_set_status(request, "404 Not Found");
+        httpd_resp_set_type(request, "application/json");
+        return httpd_resp_sendstr(request, "{\"ok\":false,\"error\":\"partition_not_found\"}");
+    }
+
+    uint8_t *chunk = malloc(1024);
+    if (chunk == NULL) {
+        return httpd_resp_send_err(request, HTTPD_500_INTERNAL_SERVER_ERROR, "No memory for coredump");
+    }
+
+    httpd_resp_set_type(request, "application/octet-stream");
+    httpd_resp_set_hdr(request, "Content-Disposition", "attachment; filename=\"coredump.bin\"");
+    httpd_resp_set_hdr(request, "Cache-Control", "no-store");
+
+    esp_err_t err = ESP_OK;
+    for (size_t offset = 0; offset < size; ) {
+        size_t len = size - offset < 1024 ? size - offset : 1024;
+        err = esp_partition_read(partition, offset, chunk, len);
+        if (err != ESP_OK) break;
+        err = httpd_resp_send_chunk(request, (const char *)chunk, (ssize_t)len);
+        if (err != ESP_OK) break;
+        offset += len;
+    }
+    free(chunk);
+    if (err == ESP_OK) {
+        return httpd_resp_send_chunk(request, NULL, 0);
+    }
+    httpd_resp_send_chunk(request, NULL, 0);
+    return err;
+#else
+    httpd_resp_set_status(request, "404 Not Found");
+    httpd_resp_set_type(request, "application/json");
+    return httpd_resp_sendstr(request, "{\"ok\":false,\"error\":\"disabled\"}");
+#endif
+}

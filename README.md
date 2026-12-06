@@ -2,7 +2,7 @@
 
 > [!CAUTION]
 > **高风险安全警告 — 严禁直接刷车 / 上车测试！**
-> 1. 当前重建固件（`v0.48.0`）**与原厂参考固件 `P2.3.0.3` 并不功能等价，也不具备同等车控能力**，且尚未在真实 ESP32-P4 + ESP32-C5 硬件上完成端到端联调。
+> 1. 当前重建固件（`v0.49.0`）**与原厂参考固件 `P2.3.0.3` 并不功能等价，也不具备同等车控能力**，且尚未在真实 ESP32-P4 + ESP32-C5 硬件上完成端到端联调。
 > 2. **`CONFIG_P4_ALLOW_UNVERIFIED_CAN_TX` 安全开关（默认关闭 `n`）**：已在 [Kconfig.projbuild](firmware-rebuild/main/Kconfig.projbuild) 中提供显式编译期开关；默认状态下 `can_bus.c` 强制锁定**纯被动只读监听模式（`TWAI listen-only`）**，并在 `can_bus_transmit()` 与实验入口 `POST /api/can-experiment/start` 阻断发送，彻底杜绝未验证报文发往车辆 CAN 总线。仅在完成逆向验证并在隔离台架调试时才可通过 `idf.py menuconfig` (`CAN bus safety`) 开启。
 > 3. 车控相关模块（协议、FSD/AP 辅助功能、座舱、雷达与语音等）目前仅为 **HTTP API 与 NVS 配置骨架**，尚未完成原版 CAN 控制闭环、校验码（CRC / Rolling Counter）、`/auth/login` 鉴权与实车互锁的反编译复原。在完成系统性逆向与台架验证前，**切勿将重建固件当作原版固件刷入车辆控制器**。
 
@@ -29,12 +29,14 @@ esp32/
 │   ├── TraceDashboardVersion.java            # Ghidra 版本追踪脚本
 │   ├── DecompileCanAndAuth.java              # Ghidra CAN 引擎与鉴权/控制路由批量反编译脚本
 │   ├── can-and-auth-decompile.txt            # FUN_ram_4815910c 等 30 个函数反编译导出（8,529 行）
+│   ├── DecompileHandlersBatch2.java          # Ghidra 第 2 批关键业务路由回调反编译脚本
+│   ├── handlers-batch2-decompile.txt         # /auth/login、/ota/authorize、/autopark/* 等 10 个核心回调（2,787 行）
 │   ├── version-decompile.txt / -rv32.txt     # 版本与部分接口反编译文本
 │   ├── wifi-status-decompile.txt             # /wifi/status 反编译文本
 │   ├── hosted-config-decompile.txt / callers # ESP-Hosted SDIO 配置反编译与调用链
 │   ├── management-status-decompile.txt       # 管理状态接口反编译文本
 │   └── entry-rv32.asm / version-trace.asm    # 入口与关键汇编追踪片段
-└── firmware-rebuild/                         # 基于 ESP-IDF 6.1.1 重建的 C 工程（当前基线 0.48.0）
+└── firmware-rebuild/                         # 基于 ESP-IDF 6.1.1 重建的 C 工程（当前基线 0.49.0）
     ├── README.md                             # 重建工程模块说明与 0.1.0–0.47.1 演进记录
     ├── HANDOFF.md                            # 开发交接文档与构建缓存说明
     ├── CMakeLists.txt / sdkconfig* / partitions.csv
@@ -49,7 +51,7 @@ esp32/
     │   ├── build-p4.ps1                      # ESP-IDF 6.1.1 构建与分区/镜像校验脚本
     │   ├── pc_simulator.py                   # PC 无硬件 HTTP + CAN 调试模拟器（/ 与 /sim）
     │   └── verify_ota_manifest.py            # OTA 清单离线核对工具
-    └── artifacts/                            # 0.1.0 ~ 0.48.0 已校验归档构建产物
+    └── artifacts/                            # 0.1.0 ~ 0.49.0 已校验归档构建产物
 ```
 
 ---
@@ -84,24 +86,24 @@ idf.py build
 
 ---
 
-## 3. 原版 BIN (`P2.3.0.3`) 与重建版 (`0.48.0`) 对比与反编译缺漏审计
+## 3. 原版 BIN (`P2.3.0.3`) 与重建版 (`0.49.0`) 对比与反编译缺漏审计
 
 ### 3.1 基础镜像与分区结构对比
-| 对比维度 | 原版 `P2.3.0.3` 样本 | 重建版 `0.48.0` | 核对结论 |
+| 对比维度 | 原版 `P2.3.0.3` 样本 | 重建版 `0.49.0` | 核对结论 |
 | :--- | :--- | :--- | :--- |
 | 分区表（`0x8000`） | `nvs` / `otadata` / `app0`(6 MiB) / `app1`(6 MiB) / `spiffs`(3968 KiB) / `coredump`(64 KiB) | `partitions.csv` 与原版 `0x8000` 逐字节一致 | **100% 一致** |
 | SDK 与工具链 | ESP-IDF `v5.5.5`（2026-11-27 编译） | ESP-IDF `6.1.1` | 跨大版本重建，驱动 API 有差异 |
-| 应用 OTA 体积 | `3,037,328` 字节（`.text` `2,129,760` B，`.rodata` `660,692` B） | `1,159,520` 字节（`0x11b160`） | **尚差约 `1.88 MB` 代码与资产未复原** |
+| 应用 OTA 体积 | `3,037,328` 字节（`.text` `2,129,760` B，`.rodata` `660,692` B） | `1,161,248` 字节（`0x11b820`） | **尚差约 `1.88 MB` 代码与资产未复原** |
 | 内嵌网页大小 | `1,045,183` 字节（`embedded-web.html.txt`） | `56,370` 字节（`main/dashboard.html`） | 当前仅覆盖基础管理与诊断界面，车控/云端/自动泊车等 UI 尚未合入 |
 | C5 协处理器镜像 | LineFlash 中未扫描到独立 ESP32-C5 标准镜像 | 未包含 C5 固件 | 依赖板卡预置兼容 ESP-Hosted 协处理器固件 |
 
 ### 3.2 HTTP 路由覆盖对比
-1. **`route-inventory.tsv` 对照**：原清单 64 条路由中，`main.c` 已注册 **63 条**（`route-inventory.tsv` 中缺失 **`/coredump.bin`** 下载接口），另外新增了 9 条 `/api/can-experiment/*` 与 `/api/can/telemetry` 调试接口。
-2. **直接从原版 `.rodata` 提取到的 65 个路由字符串对比**：除 `/coredump.bin` 外，发现 **21 个未在 `main.c` 注册的原版路由**：
+1. **`route-inventory.tsv` 对照**：`v0.49.0` 补齐了 `/coredump.bin`，原清单 `64` 条路由在 `main.c` 中的注册率已达 **`64/64`（100%）**；同时补充了 3 条 Captive Portal 路由（`/gen_204`、`/generate_204`、`/hotspot-detect.html`）以及 9 条 CAN 实验/遥测路由（共 76 条已注册 URI）。
+2. **直接从原版 `.rodata` 提取的其余 18 个未在 `main.c` 注册的原版路由**：
    - **认证与升级授权（安全关键）**：`/auth/login`、`/auth/status`、`/api/auth/settings`、`/ota/authorize`、`/ota/authorize/status`
    - **自动泊车与 FSD 记录**：`/autopark/control`、`/autopark/status`、`/fsd_records/clear`、`/fsd_records/subtotal/reset`
    - **云同步与开发者接口**：`/cloud/developer`、`/cloud/enabled`、`/cloud/settings/restore`、`/cloud/status`、`/cloud/test`、`/cloud/upload`
-   - **Captive Portal / 状态 / 座椅提醒**：`/gen_204`、`/generate_204`、`/hotspot-detect.html`、`/management/status`、`/reboot/status`、`/api/dnd/seat-alert`
+   - **状态与座椅提醒**：`/management/status`、`/reboot/status`、`/api/dnd/seat-alert`
 
 ### 3.3 车控 / CAN / 硬件模块实装程度审计
 | 模块文件 | 当前实际状态 | 安全与功能缺口 |
@@ -109,13 +111,13 @@ idf.py build
 | `management_*`, `wifi_*`, `board_*`, `system_status.c`, `firmware_*` | 已按反编译结果重写 C 逻辑 | **尚未在真实 P4+C5 板卡联调验证**（如 SDIO 链路、OTA 回退、RTC 故障留存、C5/Madrid 联调） |
 | `can_bus.c` | 3 路 TWAI 驱动 + 3 套 `.rodata` 引脚表 + Listen-Only 自动探测 + 总线代际计数 `can_bus_generation()` + `Kconfig` 发帧开关 | **默认通过 `CONFIG_P4_ALLOW_UNVERIFIED_CAN_TX=n` 锁定 `listen-only` 并阻断 `can_bus_transmit()`**，直至完成原版发帧/校验反编译与台架验证 |
 | `can_recorder.c` | PSRAM CAN 帧缓冲与 CSV 导出 | 依赖实车/模拟器输入验证 |
-| `tesla_can.c` | `v0.48.0` 已按 Ghidra `FUN_ram_4815910c` / `FUN_ram_4805803c` 1:1 对齐 `0x118`（DLC 3..8 / 300ms）、`0x31A`（DLC 8 & 位掩码 / 500ms）及 `0x273`（DLC 8 bit0 / 2500ms 跳变）与总线代际校验 | 其余 ID（`0x399`/`0x3F5`/`0x3FD`/`0x3C2`/`0x286`）与网关过滤/TX 编码仍待继续反编译对齐 |
+| `tesla_can.c` | `v0.49.0` 已按 Ghidra `FUN_ram_4815910c` / `FUN_ram_4805803c` / `FUN_ram_4811f5c2` 1:1 对齐 `0x118`、`0x31A`、`0x273` 时效与代际校验，以及 **`0x293`、`0x399`、`0x286` Tesla 8-bit 校验和与信号位域** | 其余 ID（`0x3F5`/`0x3FD`/`0x3C2`）与网关过滤/TX 编码仍待继续反编译对齐 |
 | `can_experiment.c` | 预设管理 + 监听/验证（默认 `CONFIG_P4_ALLOW_UNVERIFIED_CAN_TX=n` 时 `/start` 固定返回 `403 can_tx_locked_listen_only`） | 原版权限校验（`/auth/login`）、发送频控与车辆状态互锁已定位至 `FUN_ram_480951ca` / `FUN_ram_4809562a`，尚待转译实装 |
 | `vehicle_protocol.c` / `vehicle_features.c` / `vehicle_cabin.c` | **仅 NVS 配置读写 + HTTP JSON 接口桩** | **无任何 CAN TX/RX 控制闭环**；原版提及的 **BLE 避障**、**音频/TTS 语音播报**、**FSD/AP/扭矩消除/后雾灯/座椅/氛围灯/USS 雷达** 底层驱动与控制状态机均未实装 |
 
 ### 3.4 反编译工作覆盖进度与缺口（`analysis-P2.3.0.3/`）
 目前仓库已留存的反编译记录：
-- 已反编译留档：版本接口、`/wifi/status`、ESP-Hosted SDIO GPIO 配置、`/management/status`、64 条路由清单元数据，以及新增的 **`can-and-auth-decompile.txt`**（含 CAN 主处理引擎 `FUN_ram_4815910c`、`0x273` 处理函数 `FUN_ram_4805803c`、认证网关 `FUN_ram_480d7a6c` / `FUN_ram_480d4d52` 与实验互锁校验 `FUN_ram_480951ca` / `FUN_ram_4809562a` 等 30 个函数）。
+- 已反编译留档：版本接口、`/wifi/status`、ESP-Hosted SDIO GPIO 配置、`/management/status`、64 条路由清单元数据、**`can-and-auth-decompile.txt`**（CAN 主处理引擎 `FUN_ram_4815910c` 等 30 个函数），以及第 2 批 **`handlers-batch2-decompile.txt`**（`/auth/login`、`/auth/status`、`/ota/authorize`、`/coredump.bin`、`/autopark/*`、`/torque_nag/status`、`/rear_fog/runtime`、`/api/can-experiment/start` 与 `/source/confirm` 共 10 个核心业务回调，2,787 行）。
 - **尚未完成 C 语言还原的其余反编译缺口**：
   1. 原版 CAN 网关白名单过滤、TX 报文编码、CRC8/Checksum 与 Rolling Counter 算法（`FUN_ram_4811f5c2`、`FUN_ram_48128e64`、`FUN_ram_48157588`、`FUN_ram_4807941c` 等已导出至 `can-and-auth-decompile.txt`，待逐一解读落盘）；
   2. FSD 自动激活、Autopilot、扭矩提示（`torque_nag`）、Autopark、后雾灯、限速偏移等全部安全敏感控制状态机；
