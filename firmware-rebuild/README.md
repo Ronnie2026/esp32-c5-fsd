@@ -1,13 +1,14 @@
 # ESP32-P4 固件重建
 
 > [!WARNING]
-> **当前版本 `v0.47.2` 仅用于桌面/台架联调与只读 CAN 分析研究，严禁直接刷入实车控车使用。**
+> **当前版本 `v0.48.0` 仅用于桌面/台架联调与只读 CAN 分析研究，严禁直接刷入实车控车使用。**
 > 完整安全与反编译缺漏审计（原版 `P2.3.0.3` 与重建版对比）请见根目录 [../README.md](../README.md)。
 
-## 当前状态与工程结构（v0.47.2）
+## 当前状态与工程结构（v0.48.0）
 
-- **最新归档基线**：`artifacts/0.47.2/`（基于 ESP-IDF `6.1.1`，目标 `ESP32-P4 rev 3.1` / `16 MiB Flash`，与 `../reference-firmware/` 中的参考分区表逐字节一致）。
-- **v0.47.2 安全锁**：编译期默认未定义 `CONFIG_P4_ALLOW_UNVERIFIED_CAN_TX`，`can_bus.c` 强制锁定 `TWAI listen-only` 模式并禁用 `can_bus_transmit()`，`can_experiment.c` 的 `/api/can-experiment/start` 固定拒绝发送并返回 `403 can_tx_locked_listen_only`。
+- **最新归档基线**：`artifacts/0.48.0/`（基于 ESP-IDF `6.1.1`，目标 `ESP32-P4 rev 3.1` / `16 MiB Flash`，与 `../reference-firmware/` 中的参考分区表逐字节一致）。
+- **Ghidra 1:1 对齐（`v0.48.0`）**：对照 `../analysis-P2.3.0.3/can-and-auth-decompile.txt`（`FUN_ram_4815910c` 与 `FUN_ram_4805803c`），在 `can_bus.c` 增加总线代际计数 `can_bus_generation()` 与 Kconfig 开关 `CONFIG_P4_ALLOW_UNVERIFIED_CAN_TX`（默认 `n`）；在 `tesla_can.c` 对齐 `0x118`（DLC 3..8 与 300ms 时效）、`0x31A`（DLC 8 掩码与 500ms 时效）及 `0x273`（DLC 8 byte5 bit0 与 2500ms 跳变检测）。
+- **安全开关说明**：在 [Kconfig.projbuild](main/Kconfig.projbuild) 的 `CAN bus safety` 菜单下提供 `CONFIG_P4_ALLOW_UNVERIFIED_CAN_TX`（默认 `n`），关闭时强制锁定 `TWAI listen-only` 模式并禁用 `can_bus_transmit()` 与 `/api/can-experiment/start`（返回 `403 can_tx_locked_listen_only`）。
 - **PC 无硬件调试模拟器**：新增 [pc_simulator.py](tools/pc_simulator.py)，可在本机启动 `http://127.0.0.1:8080/`（加载 `main/dashboard.html`）与 `http://127.0.0.1:8080/sim`（CAN 帧注入控制台）。
 - **核心目录**：
   - `main/`：共 `31` 个 C 源文件与头文件，涵盖管理/诊断/OTA/Wi-Fi、3 路 TWAI CAN 驱动（`can_bus.c`）、PSRAM 录制器（`can_recorder.c`）、被动遥测解码（`tesla_can.c`）、CAN 实验接口（`can_experiment.c`）以及车控/座舱配置骨架（`vehicle_protocol.c`、`vehicle_features.c`、`vehicle_cabin.c`）。

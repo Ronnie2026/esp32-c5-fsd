@@ -17,6 +17,8 @@ bool can_bus_quiesce(void);
 bool can_bus_restore(void);
 bool can_bus_is_quiesced(void);
 uint8_t can_bus_active_layout(void);
+uint32_t can_bus_generation(uint8_t bus);
+bool can_bus_tx_allowed(void);
 
 esp_err_t can_pin_layout_handler(httpd_req_t *request);
 esp_err_t can_diag_handler(httpd_req_t *request);

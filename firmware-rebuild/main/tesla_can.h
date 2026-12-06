@@ -8,15 +8,26 @@
 typedef struct {
     bool gear_valid;
     uint8_t gear;
+    int64_t gear_ts_us;
+    uint32_t gear_gen;
     uint32_t id_118_count;
     uint32_t id_31a_count;
+    bool state_31a_valid;
     uint8_t state_31a_a;
     uint8_t state_31a_b;
+    uint8_t state_31a_mode;
+    int64_t state_31a_ts_us;
+    uint32_t state_31a_gen;
     uint32_t id_399_count;
     uint8_t das_raw_b0;
     uint32_t id_3f5_count;
     uint8_t lighting_b0;
     uint32_t id_3fd_count;
+    bool bit_273_valid;
+    uint8_t bit_273;
+    uint32_t edge_273_count;
+    int64_t bit_273_ts_us;
+    uint32_t bit_273_gen;
     uint32_t id_273_count;
     uint32_t id_3c2_count;
     uint32_t id_286_count;

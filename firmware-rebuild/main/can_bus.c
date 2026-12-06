@@ -63,6 +63,7 @@ typedef struct {
     uint32_t error_cb_count;
     uint32_t last_rx_id;
     int64_t last_rx_us;
+    uint32_t generation;
     uint32_t raw_error_flags;
 } can_bus_state_t;
 
@@ -73,6 +74,7 @@ typedef struct {
 } hot_id_entry_t;
 
 static portMUX_TYPE can_lock = portMUX_INITIALIZER_UNLOCKED;
+static uint32_t bus_gen_seq[CAN_BUS_COUNT];
 static can_bus_state_t buses[CAN_BUS_COUNT];
 static QueueHandle_t rt_tx_queue = NULL;
 
@@ -230,6 +232,9 @@ static void uninstall_all_buses(void)
             twai_node_delete(buses[i].node);
             buses[i].node = NULL;
             buses[i].installed = false;
+            taskENTER_CRITICAL(&can_lock);
+            buses[i].generation = 0;
+            taskEXIT_CRITICAL(&can_lock);
         }
     }
 }
@@ -270,7 +275,12 @@ static bool install_and_start_buses(uint8_t layout_idx, bool listen_only)
         twai_node_register_event_callbacks(buses[i].node, &cbs, (void *)(uintptr_t)i);
         buses[i].installed = true;
         if (twai_node_enable(buses[i].node) == ESP_OK) {
+            taskENTER_CRITICAL(&can_lock);
+            uint32_t gen = ++bus_gen_seq[i];
+            if (gen == 0) gen = ++bus_gen_seq[i];
+            buses[i].generation = gen;
             buses[i].running = true;
+            taskEXIT_CRITICAL(&can_lock);
             any_ok = true;
             ESP_LOGI(TAG, "[P4] TWAI%u %s TX=%d RX=%d bitrate=%lu mode=%s",
                      (unsigned)i, BUS_LOGICAL_NAMES[i], tx, rx,
@@ -509,6 +519,21 @@ uint8_t can_bus_active_layout(void)
     return active_layout;
 }
 
+uint32_t can_bus_generation(uint8_t bus)
+{
+    if (bus >= CAN_BUS_COUNT) return 0;
+    return buses[bus].generation;
+}
+
+bool can_bus_tx_allowed(void)
+{
+#ifdef CONFIG_P4_ALLOW_UNVERIFIED_CAN_TX
+    return true;
+#else
+    return false;
+#endif
+}
+
 static esp_err_t send_json(httpd_req_t *request, const char *status, const char *body)
 {
     esp_err_t error = httpd_resp_set_status(request, status);
@@ -634,8 +659,9 @@ esp_err_t can_diag_handler(httpd_req_t *request)
     pos += (size_t)snprintf(buf + pos, 2048 - pos,
         "{\"ok\":true,\"schemaVersion\":1,\"capturedAtMs\":%lu,\"profile\":\"p4c5-integrated-sn65hvd230-x3\","
         "\"driver\":\"twai_node\",\"selectedProtocol\":14,\"selectedProtocolName\":\"V14\","
-        "\"nominalBitrate\":%lu,\"quiesced\":%s,\"buses\":[",
-        (unsigned long)cap_ms, (unsigned long)CAN_NOMINAL_BITRATE, quiesced ? "true" : "false");
+        "\"nominalBitrate\":%lu,\"quiesced\":%s,\"canTxAllowed\":%s,\"buses\":[",
+        (unsigned long)cap_ms, (unsigned long)CAN_NOMINAL_BITRATE,
+        quiesced ? "true" : "false", can_bus_tx_allowed() ? "true" : "false");
 
     for (size_t i = 0; i < CAN_BUS_COUNT && pos < 1900; ++i) {
         can_bus_state_t snap;
