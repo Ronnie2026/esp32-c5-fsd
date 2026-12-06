@@ -346,15 +346,54 @@
         memory.psram.present ? "" : "未检测到");
     }
 
+    const webClientMetricCapacity = 48;
+    const webClientMetricHistory = [];
+
     async function fetchStatus(url, options = {}, timeoutMs = 4000) {
       const controller = new AbortController();
       const timeout = setTimeout(() => controller.abort(), timeoutMs);
+      const endpoint = url.split(/[?#]/, 1)[0];
+      const measured = String(options.method ?? "GET").toUpperCase() === "GET" &&
+        endpoint.startsWith("/") && !endpoint.startsWith("//");
+      const started = performance.now();
+      let headersAt = null, bodyAt = null, status = 0, expectedBytes = null, actualBytes = null;
+      let errorCode = "network";
       try {
         const response = await fetch(url, {...options, cache: "no-store", signal: controller.signal});
-        if (!response.ok) throw new Error("Status request failed");
-        return await response.json();
+        headersAt = performance.now();
+        status = response.status;
+        const length = response.headers.get("Content-Length");
+        if (length !== null && /^\d+$/.test(length) && Number.isSafeInteger(Number(length))) {
+          expectedBytes = Number(length);
+        }
+        if (!response.ok) {
+          errorCode = "http";
+          throw new Error("Status request failed");
+        }
+        if (!measured) return await response.json();
+
+        errorCode = "body";
+        const bytes = await response.arrayBuffer();
+        bodyAt = performance.now();
+        actualBytes = bytes.byteLength;
+        errorCode = "json";
+        const data = JSON.parse(new TextDecoder().decode(bytes));
+        errorCode = null;
+        return data;
+      } catch (error) {
+        if (error?.name === "AbortError") errorCode = "timeout";
+        throw error;
       } finally {
         clearTimeout(timeout);
+        if (measured) {
+          const finished = performance.now();
+          webClientMetricHistory.push({endpoint, status, expectedBytes, actualBytes,
+            networkMs: Math.round((headersAt ?? finished) - started),
+            bodyReadMs: headersAt === null ? 0 : Math.round((bodyAt ?? finished) - headersAt),
+            parseMs: bodyAt === null ? 0 : Math.round(finished - bodyAt),
+            totalMs: Math.round(finished - started), ok: errorCode === null, error: errorCode});
+          if (webClientMetricHistory.length > webClientMetricCapacity) webClientMetricHistory.shift();
+        }
       }
     }
 
@@ -859,7 +898,10 @@
         const bootConsistency = ids.size > 1 ? "mixed" :
           captured.length === Object.keys(sections).length && captured.every(section => section.bootSessionId)
             ? "consistent" : "unverified";
-        downloadReport({formatVersion: 1, capturedAt: new Date().toISOString(), bootConsistency, sections});
+        const capturedAt = new Date().toISOString();
+        const clientWebMetrics = {capturedAtMs: Date.parse(capturedAt), capacity: webClientMetricCapacity,
+          records: webClientMetricHistory.slice()};
+        downloadReport({formatVersion: 1, capturedAt, bootConsistency, sections, clientWebMetrics});
         setConnection(reportStatus, "downloaded", bootConsistency === "mixed"
           ? "报告已下载。数据来自不同启动会话。"
           : bootConsistency === "unverified" ? "报告已下载。部分数据缺失或会话未确认。" : "诊断报告已下载");

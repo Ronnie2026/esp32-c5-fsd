@@ -143,6 +143,8 @@ Ghidra 交叉引用显示，`core0Tenths`、`core1Tenths` 的引用指令分别�
 
 0.27.0 按原版诊断导出流程汇总已重建的四个来源。页面依次读取 `/web_metrics`、`/system_status?tasks=1&history=1`、`/health` 和 `/coredump/info`，在浏览器中生成 JSON。报告记录各次查询耗时、失败原因和能够确认的启动会话 ID。采集来自不同启动会话的数据时标记 `mixed`，部分来源不可用或会话缺失时标记 `unverified`。全组查询失败时不生成空文件。报告包含转储状态及摘要哈希，转储二进制下载属于原版尚待恢复的功能。
 
+0.38.0 对照原网页的 `fetchStatusJson`、`snapshotWebClientMetrics` 和 `captureWebTransportEvidence`，在导出报告中增补 `clientWebMetrics`。页面保留最近 48 条本地 GET，区分等待响应头、读取正文、解析和总耗时。`actualBytes` 是浏览器读到的正文字节数，分块响应的 `expectedBytes` 可为空。浏览器指标保存路径、耗时、字节数和固定错误分类，诊断响应数据仍位于原来的 `sections`。在 Chromium 中验证了历史覆盖、UTF-8 和分块字节数、失败分类、诊断报告以及 POST 不进入记录。
+
 本机 Chromium 模拟覆盖顺序采集、同一启动会话、会话混合、部分失败、全部失败和生成下载文件。编译产物位于 `artifacts/0.27.0`。板上请求耗时和导出行为尚未实测。
 
 ### 管理重启与可达性
