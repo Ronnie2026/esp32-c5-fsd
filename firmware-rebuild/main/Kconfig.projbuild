@@ -42,3 +42,15 @@ menu "CAN bus safety"
             for maximum safety, and can be toggled ON/OFF at any time via
             GET/POST /api/can/tx-switch or the dashboard UI without rebuilding.
 endmenu
+
+menu "Audio I2S prompt pins"
+    config P4_I2S_BCLK_GPIO
+        int "I2S BCLK GPIO (-1 to disable)"
+        default -1
+    config P4_I2S_WS_GPIO
+        int "I2S WS/LRCLK GPIO (-1 to disable)"
+        default -1
+    config P4_I2S_DOUT_GPIO
+        int "I2S DOUT GPIO (-1 to disable)"
+        default -1
+endmenu

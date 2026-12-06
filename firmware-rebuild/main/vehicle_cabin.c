@@ -5,9 +5,12 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "audio_prompt.h"
+#include "ble_obstacle.h"
 #include "can_bus.h"
 #include "can_gateway.h"
 #include "esp_log.h"
+#include "esp_timer.h"
 #include "firmware_online_status.h"
 #include "firmware_upload.h"
 #include "management_auth.h"
@@ -108,6 +111,8 @@ void vehicle_cabin_init(void)
         nvs_close(h);
     }
     cabin_ready = true;
+    audio_prompt_set_enabled(cfg.voice_enabled);
+    ble_obstacle_set_enabled(cfg.ble_obstacle_enabled);
 }
 
 bool vehicle_cabin_gateway_enabled(void)
@@ -287,15 +292,19 @@ esp_err_t voice_config_handler(httpd_req_t *request)
         if (save_cabin() != ESP_OK) {
             return send_json(request, "500 Internal Server Error", "{\"ok\":false,\"error\":\"flash_write\"}");
         }
+        audio_prompt_set_enabled(cfg.voice_enabled);
     }
-    char body[280];
+    audio_prompt_status_t ast = audio_prompt_snapshot();
+    char body[340];
     snprintf(body, sizeof(body),
         "{\"ok\":true,\"enabled\":%s,\"recognitionMode\":%u,\"minGapMs\":%u,\"maxGapMs\":%u,"
-        "\"tolerancePct\":%u,\"turnPressMs\":%u,\"turnProtocol\":%u,\"revision\":%lu}",
+        "\"tolerancePct\":%u,\"turnPressMs\":%u,\"turnProtocol\":%u,\"revision\":%lu,"
+        "\"i2sReady\":%s,\"playedCount\":%lu}",
         cfg.voice_enabled ? "true" : "false", (unsigned)cfg.voice_mode,
         (unsigned)cfg.voice_min_gap_ms, (unsigned)cfg.voice_max_gap_ms,
         (unsigned)cfg.voice_tolerance_pct, (unsigned)cfg.voice_turn_press_ms,
-        (unsigned)cfg.voice_turn_protocol, (unsigned long)cfg.revision);
+        (unsigned)cfg.voice_turn_protocol, (unsigned long)cfg.revision,
+        ast.driver_ready ? "true" : "false", (unsigned long)ast.played_count);
     return send_json(request, "200 OK", body);
 }
 
@@ -317,11 +326,16 @@ esp_err_t ble_obstacle_config_handler(httpd_req_t *request)
         if (save_cabin() != ESP_OK) {
             return send_json(request, "500 Internal Server Error", "{\"ok\":false,\"error\":\"flash_write\"}");
         }
+        ble_obstacle_set_enabled(cfg.ble_obstacle_enabled);
     }
-    char body[160];
+    ble_obstacle_status_t bst = ble_obstacle_snapshot(esp_timer_get_time());
+    char body[224];
     snprintf(body, sizeof(body),
-        "{\"ok\":true,\"enabled\":%s,\"revision\":%lu,\"persistence\":\"stored\"}",
-        cfg.ble_obstacle_enabled ? "true" : "false", (unsigned long)cfg.revision);
+        "{\"ok\":true,\"enabled\":%s,\"revision\":%lu,\"persistence\":\"stored\","
+        "\"alertActive\":%s,\"detectCount\":%lu,\"alertCount\":%lu}",
+        cfg.ble_obstacle_enabled ? "true" : "false", (unsigned long)cfg.revision,
+        bst.alert_active ? "true" : "false",
+        (unsigned long)bst.detect_count, (unsigned long)bst.alert_count);
     return send_json(request, "200 OK", body);
 }
 

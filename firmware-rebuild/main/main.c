@@ -6,6 +6,8 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "lwip/sockets.h"
+#include "audio_prompt.h"
+#include "ble_obstacle.h"
 #include "board_diagnostics.h"
 #include "board_boot.h"
 #include "board_coredump.h"
@@ -21,6 +23,7 @@
 #include "vehicle_protocol.h"
 #include "dashboard.h"
 #include "firmware_boot_health.h"
+#include "firmware_manifest_verify.h"
 #include "firmware_online_status.h"
 #include "firmware_slots.h"
 #include "firmware_upload.h"
@@ -29,6 +32,7 @@
 #include "management_cloud.h"
 #include "management_network.h"
 #include "management_factory_reset.h"
+#include "spiffs_storage.h"
 #include "management_onboarding.h"
 #include "management_restart.h"
 #include "system_status.h"
@@ -79,6 +83,10 @@ void app_main(void)
     board_temperature_init();
     board_runtime_start();
     wifi_provisioning_migrate();
+    spiffs_storage_init();
+    firmware_manifest_verify_init();
+    audio_prompt_init();
+    ble_obstacle_init();
     management_auth_init();
     management_cloud_init();
     can_bus_init();
@@ -152,6 +160,9 @@ void app_main(void)
         {.uri = "/api/dnd/seat-alert", .method = HTTP_GET, .handler = dnd_seat_alert_handler},
         {.uri = "/api/dnd/seat-alert", .method = HTTP_POST, .handler = dnd_seat_alert_handler},
         {.uri = "/cloud/status", .method = HTTP_GET, .handler = cloud_status_handler},
+        {.uri = "/cloud/config", .method = HTTP_GET, .handler = cloud_config_handler},
+        {.uri = "/cloud/config", .method = HTTP_POST, .handler = cloud_config_handler},
+        {.uri = "/cloud/settings/conflict", .method = HTTP_GET, .handler = cloud_settings_conflict_handler},
         {.uri = "/cloud/enabled", .method = HTTP_POST, .handler = cloud_enabled_handler},
         {.uri = "/cloud/developer", .method = HTTP_POST, .handler = cloud_developer_handler},
         {.uri = "/cloud/test", .method = HTTP_POST, .handler = cloud_test_handler},

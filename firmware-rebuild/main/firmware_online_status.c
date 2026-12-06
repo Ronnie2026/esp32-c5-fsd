@@ -11,6 +11,7 @@
 #include "esp_mac.h"
 #include "esp_ota_ops.h"
 #include "esp_timer.h"
+#include "firmware_manifest_verify.h"
 #include "firmware_release.h"
 #include "firmware_upload.h"
 #include "freertos/FreeRTOS.h"
@@ -237,6 +238,16 @@ static bool parse_and_validate_manifest(const char *json_text, bool madrid, cons
                            origin, madrid ? "madrid/" : "", sha, device_id);
     if (url_len <= 0 || (size_t)url_len >= sizeof(expected_url) || strcmp(url, expected_url) != 0) {
         return false;
+    }
+
+    bool sig_checked = false;
+    char sig_b64[256] = {0};
+    extract_json_string(rel, "signature", sig_b64, sizeof(sig_b64));
+    if (!firmware_manifest_verify_signature((const uint8_t *)sha, strlen(sha), sig_b64, &sig_checked)) {
+        return false;
+    }
+    if (madrid) {
+        firmware_manifest_set_madrid_state(true, false, "manifest_verified");
     }
 
     snprintf(out->latest_version, sizeof(out->latest_version), "%s", ver);
@@ -587,10 +598,13 @@ esp_err_t firmware_online_status_handler(httpd_req_t *request)
                         (strcmp(rel, "newer") == 0 || strcmp(rel, "different_build") == 0);
     const char *err_str = !supported ? (madrid ? "madrid_not_configured" : "p4_manifest_unavailable") : snap.error;
 
-    char body[1024];
+    firmware_manifest_sec_t msec = firmware_manifest_sec_snapshot();
+    char body[1152];
     int length = snprintf(body, sizeof(body),
         "{\"family\":\"%s\",\"online\":%s,\"supported\":%s,\"madridSupported\":%s,"
-        "\"madridPreinstalled\":false,\"currentVersion\":\"%s\",\"currentSha\":\"unknown\","
+        "\"madridPreinstalled\":%s,\"madridState\":\"%s\","
+        "\"signatureKeyProvisioned\":%s,\"signatureChecked\":%s,\"signatureValid\":%s,"
+        "\"currentVersion\":\"%s\",\"currentSha\":\"unknown\","
         "\"buildVersion\":\"%s\",\"appElfSha256\":\"%s\",\"latestVersion\":\"%s\",\"latestSha\":\"%s\","
         "\"latestValid\":%s,\"updateAvailable\":%s,\"relation\":\"%s\",\"state\":\"%s\","
         "\"busy\":%s,\"installing\":%s,\"flashBusy\":%s,\"resourceBusy\":%s,"
@@ -598,7 +612,10 @@ esp_err_t firmware_online_status_handler(httpd_req_t *request)
         "\"bootValidated\":%s,\"error\":\"%s\","
         "\"connection\":{\"checked\":%s,\"dnsResolved\":%s,\"openError\":%d,\"httpStatus\":%d,\"headerElapsedMs\":%lu}}",
         family, station.associated && station.ip.addr ? "true" : "false",
-        supported ? "true" : "false", supported ? "true" : "false",
+        supported ? "true" : "false", (supported || msec.madrid_supported) ? "true" : "false",
+        msec.madrid_preinstalled ? "true" : "false", msec.madrid_state,
+        msec.key_provisioned ? "true" : "false", msec.signature_checked ? "true" : "false",
+        msec.signature_valid ? "true" : "false",
         REBUILT_FIRMWARE_VERSION, build_version, elf_sha256,
         snap.latest_valid ? snap.latest_version : "", snap.latest_valid ? snap.latest_sha : "",
         snap.latest_valid ? "true" : "false", update_avail ? "true" : "false",

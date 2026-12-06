@@ -4,9 +4,9 @@
 
 每完成一个模块，验证后立即更新本交接。记录改动、镜像路径和哈希、已验证与待验证事项，以及下一步入口。若额度即将用尽，先记录当前工作区状态和仍在运行的任务，再开始下一步。
 
-最近完成的是 **0.56.0 CAN 核心拼图全量闭合（网关跨总线主动转发、`0x273` 三路子状态机与周期调度、`0x3EE`/`0x255`/`0x346` 辅助处理器）**。此前已从空目录验证 0.32.0 能离线构建，结果见 [ESP32-P4 离线空目录构建](#esp32-p4-离线空目录构建)。
+最近完成的是 **0.57.0 外围扩展模块全量补全（SPIFFS `B40NET/recordV1`、`/cloud/*` HTTPS 同步、OTA 签名校验与 Madrid 状态、I2S 语音提示、BLE 避障与管理页外围面板）**。此前已从空目录验证 0.32.0 能离线构建，结果见 [ESP32-P4 离线空目录构建](#esp32-p4-离线空目录构建)。
 
-目标是把 P2.3.0.3 的已确认功能逐个重建成可维护的 ESP-IDF 工程，按功能组产出可校验的 ESP32-P4 镜像。当前本地构建基线为 **0.56.0**（已推送 GitHub `main`）。CAN 核心全部软件模块与 115 项离线仿真断言已闭合，待硬件到手后按清单开展上板/录包/台架验收。
+目标是把 P2.3.0.3 的已确认功能逐个重建成可维护的 ESP-IDF 工程，按功能组产出可校验的 ESP32-P4 镜像。当前本地构建基线为 **0.57.0**（已推送 GitHub `main`）。CAN 核心与外围模块（含 144 项离线仿真断言）均已完成源码构建与校验，待硬件到手后按清单开展上板/录包/台架验收。
 
 - 工作目录为 `C:\Users\benbe\Documents\ChatGPT\esp32`。源码在 `firmware-rebuild\main`，从 `main.c`、`dashboard.html` 和 [README](README.md) 开始。
 - Ghidra 项目为 `analysis-P2.3.0.3\P4-Firmware-RV32.gpr`，程序名为 `p4-import.elf`。目录中还有七个原始段、提取的网页及版本路由的反编译和指令追踪记录。
@@ -15,16 +15,24 @@
 
 ## 已通过的基线
 
-| 项目 | 0.56.0 的结果 |
+| 项目 | 0.57.0 的结果 |
 | --- | --- |
-| [应用镜像](artifacts/0.56.0/firmware.bin) | `1,186,688` 字节（`0x121b80`），SHA-256 `D6C5440087EA2F0509B391AC1418F08B810F706AB2F45A6D98C58924FA82DCEC` |
-| [合并镜像](artifacts/0.56.0/firmware.factory.bin) | `0x131b80` 字节，SHA-256 `A6680E6EFA16EE2F4E14D1F646632B3D51CD8DB37223475991FBFABB4A75860A` |
-| [分区表](artifacts/0.56.0/partitions.bin) | 与原版 `0x8000` 逐字节一致，SHA-256 `6731888B421C3946DAC16356659877021E0F46DBD1C55ABAFA17989EB7265387` |
-| CAN TX 编码一致性 | `tools/test_can_parity.py` 41/41 断言全过 |
-| 核心车控闭环离线测试 | `tools/test_can_control_loop.py` 41/41 断言全过 |
-| 网关转发/辅助器/周期调度 | `tools/test_can_helpers_and_gw.py` 33/33 断言全过（`0x3EE`/`0x3E8`/`0x257`/`0x2F8`/`0x39B`/`0x045`/`0x255`/`0x12B`/`0x346`、网关跨总线转发门控、100ms 周期重发 Rolling Counter） |
+| [应用镜像](artifacts/0.57.0/firmware.bin) | `1,229,312` 字节（`0x12c200`），SHA-256 `AFEF6789707C942242C9091884D46AFD799E57E258C0BFF884B8D6588D45C70A` |
+| [合并镜像](artifacts/0.57.0/firmware.factory.bin) | `0x13c200` 字节，SHA-256 `BA1CF07E122098026F1440926CF3C5A3C467EA6261E77E36D1C6B6BE2F0BA639` |
+| [分区表](artifacts/0.57.0/partitions.bin) | 与原版 `0x8000` 逐字节一致，SHA-256 `6731888B421C3946DAC16356659877021E0F46DBD1C55ABAFA17989EB7265387` |
+| CAN 核心测试套件 | `test_can_parity.py` (41) + `test_can_control_loop.py` (41) + `test_can_helpers_and_gw.py` (33) 全过 |
+| 外围模块测试套件 | `tools/test_peripherals_v057.py` 29/29 断言全过（`B40NET/recordV1` 二进制+CRC32、Cloud HTTPS 校验、BLE 避障阈值、I2S PCM 合成与源码接线） |
 
-### v0.56.0 CAN 核心拼图闭合交接（2026-12-06）
+### v0.57.0 外围扩展模块补全交接（2026-12-06）
+
+1. **本轮完成项（补齐 Item 2 非 CAN 外围模块）**：
+   - **SPIFFS + `B40NET/recordV1` 持久化（[spiffs_storage.c](main/spiffs_storage.c)）**：挂载 `partitions.csv` 的 `spiffs` 分区（`/spiffs`），实现带 `CRC32` 校验的 `B40NET/recordV1` 持久化记录文件，接入 `/fsd_records/clear`、`/fsd_records/subtotal/reset` 与 `/management/status`。
+   - **`/cloud/*` 远端 HTTPS 协议完善（[management_cloud.c](main/management_cloud.c) + [main.c](main/main.c)）**：补齐 `.rodata` 中的 `GET/POST /cloud/config` 与 `GET /cloud/settings/conflict`，升级 `/cloud/test`、`/cloud/upload`、`/cloud/settings/restore` 使用 `esp_http_client` + `esp_crt_bundle_attach` 执行真实 HTTPS 通信。
+   - **OTA 独立验签与 Madrid 状态（[firmware_manifest_verify.c](main/firmware_manifest_verify.c) + [firmware_online_status.c](main/firmware_online_status.c)）**：实现 `mbedtls_pk_verify` 清单签名校验（公钥可选配置于 NVS `p4_ota_sec/pub_pem`）与 `madridSupported` / `madridPreinstalled` / `madridState` 状态追踪。
+   - **I2S 语音提示与 BLE 避障（[audio_prompt.c](main/audio_prompt.c) + [ble_obstacle.c](main/ble_obstacle.c) + [vehicle_cabin.c](main/vehicle_cabin.c)）**：实现 `esp_driver_i2s` 标准模式 PCM 提示音播放（GPIO 默认 `-1` 安全不冲突）与 BLE 避障距离/RSSI 告警状态机，均同步至 `/api/voice/config` 与 `/config/ble_obstacle`。
+   - **管理页外围扩展面板（[dashboard.html](main/dashboard.html)）**：新增外围模块与存储状态面板（SPIFFS / 云端 / BLE / 语音 / 核心闭环一键查询与测试）。
+
+#### v0.56.0 CAN 核心拼图闭合交接（2026-12-06）
 
 1. **本轮闭合的最后 3 块 CAN 核心拼图**：
    - **网关跨总线主动转发（[can_gateway.c](main/can_gateway.c) + [vehicle_cabin.c](main/vehicle_cabin.c)）**：在 24 槽过滤后入静态队列 `gw_fwd_queue` 由 `can_gw_task` 消费，按 `vehicle_cabin_gateway_enabled() && can_bus_tx_allowed() && !can_bus_is_quiesced()` 门控，将共享白名单帧（`0x679`/`0x145`/`0x255`/`0x39B`）精准转发到其余在线且含同 ID 槽位的总线，并在 `GET /gateway/status` 暴露 `forwardedTx` / `forwardBlocked` / `forwardFailed`。

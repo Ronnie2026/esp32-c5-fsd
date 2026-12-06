@@ -247,6 +247,26 @@
         </form>
       </details>
     </section>
+
+    <section aria-labelledby="peripherals-title">
+      <h2 id="peripherals-title">外围模块与存储（SPIFFS / 云端 / BLE / 语音）</h2>
+      <details id="peripherals-panel">
+        <summary>查看与配置外围扩展状态</summary>
+        <dl class="rows">
+          <div><dt>SPIFFS / B40NET</dt><dd id="periph-spiffs">—</dd></div>
+          <div><dt>云端状态</dt><dd id="periph-cloud">—</dd></div>
+          <div><dt>BLE 避障</dt><dd id="periph-ble">—</dd></div>
+          <div><dt>语音 I2S</dt><dd id="periph-voice">—</dd></div>
+          <div><dt>核心闭环</dt><dd id="periph-ctrl">—</dd></div>
+        </dl>
+        <div class="wifi-actions">
+          <button id="periph-refresh" type="button">刷新外围状态</button>
+          <button id="periph-cloud-test" type="button">测试云端连通</button>
+          <button id="periph-fsd-reset" type="button">重置小计记录</button>
+        </div>
+        <p id="periph-msg" role="status"></p>
+      </details>
+    </section>
   </main>
   <script>
     "use strict";
@@ -1186,6 +1206,45 @@
       }
     });
     refreshCanTxSwitch();
+
+    const periphPanel = document.getElementById("peripherals-panel");
+    const periphRefresh = document.getElementById("periph-refresh");
+    const periphCloudTest = document.getElementById("periph-cloud-test");
+    const periphFsdReset = document.getElementById("periph-fsd-reset");
+    async function refreshPeripherals() {
+      try {
+        const [mgmt, cloud, ble, voice, nag] = await Promise.all([
+          fetchStatus("/management/status"),
+          fetchStatus("/cloud/status"),
+          fetchStatus("/config/ble_obstacle"),
+          fetchStatus("/api/voice/config"),
+          fetchStatus("/torque_nag/status")
+        ]);
+        setText("periph-spiffs", (mgmt.spiffsMounted ? "已挂载" : "未挂载") + " · " + (mgmt.spiffsUsedBytes || 0) + "/" + (mgmt.spiffsTotalBytes || 0) + " B · 记录 " + (mgmt.fsdRecordTotal || 0) + "（小计 " + (mgmt.fsdRecordSubtotal || 0) + "）");
+        setText("periph-cloud", (cloud.state || "unknown") + (cloud.configured ? " · 已配 HTTPS" : " · 未配地址") + (cloud.conflict ? " · 存在冲突" : ""));
+        setText("periph-ble", (ble.enabled ? "已开启" : "已关闭") + (ble.alertActive ? " · 告警中" : "") + " · 检出 " + (ble.detectCount || 0));
+        setText("periph-voice", (voice.enabled ? "已开启" : "已关闭") + (voice.i2sReady ? " · I2S 就绪" : " · I2S 未接引脚") + " · 播报 " + (voice.playedCount || 0));
+        setText("periph-ctrl", (nag.controlArmed ? "已就绪" : "未就绪(" + (nag.controlBlockReason || "—") + ")") + " · 周期发帧 " + (nag.periodicTxCount || 0) + " · 辅助 " + (nag.helperTxCount || 0));
+      } catch {
+        setText("periph-msg", "外围状态读取失败");
+      }
+    }
+    periphPanel.addEventListener("toggle", () => { if (periphPanel.open) refreshPeripherals(); });
+    periphRefresh.addEventListener("click", refreshPeripherals);
+    periphCloudTest.addEventListener("click", async () => {
+      try {
+        const r = await fetch("/cloud/test", {method: "POST"});
+        const j = await r.json();
+        setText("periph-msg", r.ok ? ("云端连通成功 HTTP " + j.httpStatus) : ("云端不可用: " + (j.error || r.status)));
+      } catch { setText("periph-msg", "云端测试请求失败"); }
+    });
+    periphFsdReset.addEventListener("click", async () => {
+      try {
+        const r = await fetch("/fsd_records/subtotal/reset", {method: "POST"});
+        setText("periph-msg", r.ok ? "FSD 小计已写入 SPIFFS 重置" : ("操作被拒: " + r.status));
+        refreshPeripherals();
+      } catch { setText("periph-msg", "重置请求失败"); }
+    });
   </script>
 </body>
 </html>
