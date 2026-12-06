@@ -1,0 +1,49 @@
+﻿esptool v5.6.0
+Image size: 2218880 bytes
+
+ESP32-P4 Image Header
+=====================
+Image version: 1
+Entry point: 0x4ff20bd4
+Segments: 8
+Flash size: 16MB
+Flash freq: 80m
+Flash mode: DIO
+
+ESP32-P4 Extended Image Header
+==============================
+WP pin: 0xee (disabled)
+Flash pins drive settings: clk_drv: 0x0, q_drv: 0x0, d_drv: 0x0, cs0_drv: 0x0, hd_drv: 0x0, wp_drv: 0x0
+Chip ID: 18 (ESP32-P4)
+Minimal chip revision: v3.1, (legacy min_rev = 0)
+Maximal chip revision: v3.99
+
+Segments Information
+====================
+Segment   Length   Load addr   File offs  Memory types
+-------  -------  ----------  ----------  ------------
+      0  0x1503b8  0x400c0020  0x00000018  DROM, IROM
+      1  0x00224  0x30100000  0x001503d8  
+      2  0x00048  0x30100230  0x00150604  
+      3  0x0f9bc  0x4ff20000  0x00150654  DRAM, BYTE_ACCESSIBLE, IRAM
+      4  0xba324  0x40000020  0x00160018  DROM, IROM
+      5  0x00cb0  0x4ff2f9bc  0x0021a344  DRAM, BYTE_ACCESSIBLE, IRAM
+      6  0x02b38  0x4ff30680  0x0021affc  DRAM, BYTE_ACCESSIBLE, IRAM
+      7  0x0000c  0x50108080  0x0021db3c  RTC_IRAM, RTC_DRAM
+
+ESP32-P4 Image Footer
+=====================
+Checksum: 0xb9 (valid)
+Validation hash: df22dcd0e96747ce6aba38111ea3fa35aac7417f9cf1009a16e43c3e06ccaef8 (valid)
+
+Application Information
+=======================
+Project name: p4_status_rebuild
+App version: 0.58.1
+Compile time: Dec  6 2026 23:29:13
+ELF file SHA256: 01c17978cc0e6dc6d36689d9258b7c40800e91a50318fda13290660197a4b1b6
+ESP-IDF: 6.1.1
+Minimal eFuse block revision: 0.0
+Maximal eFuse block revision: 1.99
+MMU page size: 64 KB
+Secure version: 0
