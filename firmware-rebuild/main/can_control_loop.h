@@ -8,6 +8,10 @@
 extern "C" {
 #endif
 
+#define CAN_CTRL_SUB_ACTION_A 0x01u
+#define CAN_CTRL_SUB_ACTION_B 0x02u
+#define CAN_CTRL_SUB_ACTION_C 0x04u
+
 typedef struct {
     bool armed;
     uint32_t session_epoch;
@@ -17,9 +21,12 @@ typedef struct {
     uint32_t rewritten_count;
     uint32_t tx_submitted_count;
     uint32_t tx_failed_count;
+    uint32_t periodic_tx_count;
+    uint32_t helper_tx_count;
     uint32_t tx_blocked_listen_only;
     uint32_t tx_blocked_safety;
     uint8_t last_action_mask;
+    uint8_t sub_state_mask;
     uint8_t feedback_flags;
     char block_reason[32];
 } can_control_status_t;

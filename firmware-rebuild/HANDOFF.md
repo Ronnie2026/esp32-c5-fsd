@@ -4,9 +4,9 @@
 
 每完成一个模块，验证后立即更新本交接。记录改动、镜像路径和哈希、已验证与待验证事项，以及下一步入口。若额度即将用尽，先记录当前工作区状态和仍在运行的任务，再开始下一步。
 
-最近完成的是 **0.55.0 核心车控闭环（24 槽网关过滤、安全前置预检、TX 调度闭环与离线全链路测试）**。此前已从空目录验证 0.32.0 能离线构建，结果见 [ESP32-P4 离线空目录构建](#esp32-p4-离线空目录构建)。
+最近完成的是 **0.56.0 CAN 核心拼图全量闭合（网关跨总线主动转发、`0x273` 三路子状态机与周期调度、`0x3EE`/`0x255`/`0x346` 辅助处理器）**。此前已从空目录验证 0.32.0 能离线构建，结果见 [ESP32-P4 离线空目录构建](#esp32-p4-离线空目录构建)。
 
-目标是把 P2.3.0.3 的已确认功能逐个重建成可维护的 ESP-IDF 工程，按功能组产出可校验的 ESP32-P4 镜像。当前本地构建基线为 **0.55.0**（已推送 GitHub `main`）。核心车控闭环代码与离线全链路校验已就绪，板上硬件与实车录包联调待硬件到手后按清单验收。
+目标是把 P2.3.0.3 的已确认功能逐个重建成可维护的 ESP-IDF 工程，按功能组产出可校验的 ESP32-P4 镜像。当前本地构建基线为 **0.56.0**（已推送 GitHub `main`）。CAN 核心全部软件模块与 115 项离线仿真断言已闭合，待硬件到手后按清单开展上板/录包/台架验收。
 
 - 工作目录为 `C:\Users\benbe\Documents\ChatGPT\esp32`。源码在 `firmware-rebuild\main`，从 `main.c`、`dashboard.html` 和 [README](README.md) 开始。
 - Ghidra 项目为 `analysis-P2.3.0.3\P4-Firmware-RV32.gpr`，程序名为 `p4-import.elf`。目录中还有七个原始段、提取的网页及版本路由的反编译和指令追踪记录。
@@ -15,15 +15,23 @@
 
 ## 已通过的基线
 
-| 项目 | 0.55.0 的结果 |
+| 项目 | 0.56.0 的结果 |
 | --- | --- |
-| [应用镜像](artifacts/0.55.0/firmware.bin) | `1,182,272` 字节（`0x120a40`），SHA-256 `C4566A3ED4A7C1C24A588E6E12C9BDA80A63C1A5C29073C0CF6437CCFB4A763A` |
-| [合并镜像](artifacts/0.55.0/firmware.factory.bin) | `0x130a40` 字节，SHA-256 `FD664E98E98A399A913DBABAEC9931F732F8031B0447EC2C92A7D641D0FB58E8` |
-| [分区表](artifacts/0.55.0/partitions.bin) | 与原版 `0x8000` 逐字节一致，SHA-256 `6731888B421C3946DAC16356659877021E0F46DBD1C55ABAFA17989EB7265387` |
-| CAN TX 编码一致性 | `tools/test_can_parity.py` 41/41 断言全过（`0x350`/`0x439`/`0x43A`/`0x3C2`/`0x102`/`0x36B`/`0x3A1` TX 重编码 + Rolling Counter + `0x293`/`0x399`/`0x286`/`0x3A1` 校验和 + 鉴权接线静态审计） |
-| 核心车控闭环离线测试 | `tools/test_can_control_loop.py` 41/41 断言全过（`FUN_ram_4807c66a` 24 槽过滤/去重/`2500ms` 保鲜、`FUN_ram_4811d176` 档位/`0x399` 校验和/`300ms`+`500ms` 时效/冷却窗/退防会话递增、`listen-only` 零泄漏 + `normal` 模式 16 周期 Rolling Counter 0x0->0xF->0x0 全链路闭环） |
+| [应用镜像](artifacts/0.56.0/firmware.bin) | `1,186,688` 字节（`0x121b80`），SHA-256 `D6C5440087EA2F0509B391AC1418F08B810F706AB2F45A6D98C58924FA82DCEC` |
+| [合并镜像](artifacts/0.56.0/firmware.factory.bin) | `0x131b80` 字节，SHA-256 `A6680E6EFA16EE2F4E14D1F646632B3D51CD8DB37223475991FBFABB4A75860A` |
+| [分区表](artifacts/0.56.0/partitions.bin) | 与原版 `0x8000` 逐字节一致，SHA-256 `6731888B421C3946DAC16356659877021E0F46DBD1C55ABAFA17989EB7265387` |
+| CAN TX 编码一致性 | `tools/test_can_parity.py` 41/41 断言全过 |
+| 核心车控闭环离线测试 | `tools/test_can_control_loop.py` 41/41 断言全过 |
+| 网关转发/辅助器/周期调度 | `tools/test_can_helpers_and_gw.py` 33/33 断言全过（`0x3EE`/`0x3E8`/`0x257`/`0x2F8`/`0x39B`/`0x045`/`0x255`/`0x12B`/`0x346`、网关跨总线转发门控、100ms 周期重发 Rolling Counter） |
 
-### v0.55.0 核心车控闭环交接（2026-12-06）
+### v0.56.0 CAN 核心拼图闭合交接（2026-12-06）
+
+1. **本轮闭合的最后 3 块 CAN 核心拼图**：
+   - **网关跨总线主动转发（[can_gateway.c](main/can_gateway.c) + [vehicle_cabin.c](main/vehicle_cabin.c)）**：在 24 槽过滤后入静态队列 `gw_fwd_queue` 由 `can_gw_task` 消费，按 `vehicle_cabin_gateway_enabled() && can_bus_tx_allowed() && !can_bus_is_quiesced()` 门控，将共享白名单帧（`0x679`/`0x145`/`0x255`/`0x39B`）精准转发到其余在线且含同 ID 槽位的总线，并在 `GET /gateway/status` 暴露 `forwardedTx` / `forwardBlocked` / `forwardFailed`。
+   - **`0x273` 三路子状态机与 100ms 周期调度（[can_control_loop.c](main/can_control_loop.c)）**：实现 `evaluate_0x273_substates()` 覆盖 `action_a`（`FUN_ram_480c7882`，500ms 保持）、`action_b`（`FUN_ram_48107100`，250ms 边沿翻转 + 2000ms 保持 + 500ms 消抖）与 `action_c`（`FUN_ram_4811667c`，Drive + `0x3A1` 校验和 + 250ms 保持）；实现 `run_periodic_scheduler()` 在 `2000ms` 保持窗内每 `100ms` 周期重发缓存的 7 路候选帧并同步递增 `0x3A1` 种子 Rolling Counter 与 `0xC0` 校验和。
+   - **3 个辅助 CAN 处理器与遥测接入（[can_helpers.c](main/can_helpers.c) / [can_helpers.h](main/can_helpers.h)）**：实现 `can_helper_3ee_process()`（`0x257` 12-bit 有符号转角/速度、`0x2F8`/`0x39B`/`0x399` 限速 ×5、`0x045` 拨杆、`0x3EE`/`0x3E8` 速度偏移改写）、`can_helper_255_process()`（`0x255`/`0x12B` 4 字节捕获）与 `can_helper_346_process()`（`0x346` 3 次连续采样消抖映射 `1..4`），并在 [vehicle_features.c](main/vehicle_features.c) 的 `/torque_nag/status` 暴露 `steeringAngleDeciDeg`、`periodicTxCount`、`helperTxCount`、`subStateMask`、`speedLimitKph`、`state346`。
+
+#### v0.55.0 核心车控闭环交接（2026-12-06）
 
 1. **本阶段聚焦与完成项（专攻核心 CAN 车控闭环）**：
    - **`can_bus.c` RX Tap 扩容**：`MAX_RX_TAPS` 从 `4` 扩至 `8`，确保 `can_recorder`、`can_gateway`、`can_experiment`、`tesla_can`、`can_control_loop` 5 个只读监听回调无静默丢弃。

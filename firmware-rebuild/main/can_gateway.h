@@ -10,6 +10,9 @@ typedef struct {
     uint32_t dropped_rx;
     uint32_t stale_dropped;
     uint32_t dup_dropped;
+    uint32_t forwarded_tx;
+    uint32_t forward_blocked;
+    uint32_t forward_failed;
     uint32_t bus_matched[3];
 } can_gateway_stats_t;
 

@@ -10,6 +10,7 @@ typedef struct {
     bool fsd_auto_start;
     bool rear_fog_enabled;
     bool speed_target_enabled;
+    uint8_t target_speed_kph;
 } vehicle_feature_flags_t;
 
 void vehicle_features_init(void);

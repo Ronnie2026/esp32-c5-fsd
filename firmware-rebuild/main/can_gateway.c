@@ -5,12 +5,16 @@
 #include "esp_log.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
+#include "freertos/queue.h"
 #include "freertos/task.h"
+#include "vehicle_cabin.h"
+#include <string.h>
 
 #define TAG "can_gw"
 #define GW_SLOT_COUNT 8
 #define GW_WINDOW_MS 2500u
 #define GW_WINDOW_US 2500000LL
+#define GW_FWD_QUEUE_DEPTH 16
 
 typedef struct {
     bool valid;
@@ -24,10 +28,21 @@ typedef struct {
     uint32_t last_bus_ms;
 } gw_bus_state_t;
 
+typedef struct {
+    uint8_t src_bus;
+    uint8_t dlc;
+    uint32_t id;
+    uint8_t data[8];
+} gw_fwd_item_t;
+
 static portMUX_TYPE gw_lock = portMUX_INITIALIZER_UNLOCKED;
 static can_gateway_stats_t stats;
 static gw_slot_state_t gw_slots[CAN_BUS_COUNT][GW_SLOT_COUNT];
 static gw_bus_state_t gw_buses[CAN_BUS_COUNT];
+
+static QueueHandle_t gw_fwd_queue = NULL;
+static StaticQueue_t gw_fwd_queue_buf;
+static uint8_t gw_fwd_queue_storage[GW_FWD_QUEUE_DEPTH * sizeof(gw_fwd_item_t)];
 
 int8_t IRAM_ATTR can_gateway_slot_for(uint8_t bus, uint32_t id)
 {
@@ -133,12 +148,79 @@ static void IRAM_ATTR can_gateway_rx_tap(uint8_t bus, const twai_frame_t *frame,
     stats.whitelisted_rx++;
     stats.bus_matched[bus]++;
     taskEXIT_CRITICAL_ISR(&gw_lock);
+
+    if (gw_fwd_queue != NULL) {
+        uint8_t dlc = frame->header.dlc > 8 ? 8 : (uint8_t)frame->header.dlc;
+        gw_fwd_item_t item;
+        item.src_bus = bus;
+        item.dlc = dlc;
+        item.id = frame->header.id;
+        memcpy(item.data, frame->buffer, 8);
+        BaseType_t woken = pdFALSE;
+        xQueueSendFromISR(gw_fwd_queue, &item, &woken);
+        if (woken == pdTRUE) {
+            portYIELD_FROM_ISR();
+        }
+    }
+}
+
+static void can_gw_task(void *arg)
+{
+    (void)arg;
+    gw_fwd_item_t item;
+    for (;;) {
+        if (xQueueReceive(gw_fwd_queue, &item, pdMS_TO_TICKS(100)) != pdTRUE) {
+            continue;
+        }
+        bool has_peer_target = false;
+        for (uint8_t dst = 0; dst < CAN_BUS_COUNT; ++dst) {
+            if (dst != item.src_bus && can_gateway_slot_for(dst, item.id) >= 0) {
+                has_peer_target = true;
+                break;
+            }
+        }
+        if (!has_peer_target) {
+            continue;
+        }
+
+        if (!vehicle_cabin_gateway_enabled() || can_bus_is_quiesced() || !can_bus_tx_allowed()) {
+            taskENTER_CRITICAL(&gw_lock);
+            stats.forward_blocked++;
+            taskEXIT_CRITICAL(&gw_lock);
+            continue;
+        }
+
+        for (uint8_t dst = 0; dst < CAN_BUS_COUNT; ++dst) {
+            if (dst == item.src_bus || can_gateway_slot_for(dst, item.id) < 0) {
+                continue;
+            }
+            if (can_bus_generation(dst) == 0u) {
+                taskENTER_CRITICAL(&gw_lock);
+                stats.forward_blocked++;
+                taskEXIT_CRITICAL(&gw_lock);
+                continue;
+            }
+            esp_err_t err = can_bus_transmit(dst, item.id, false, item.data, item.dlc, 5);
+            taskENTER_CRITICAL(&gw_lock);
+            if (err == ESP_OK) {
+                stats.forwarded_tx++;
+            } else {
+                stats.forward_failed++;
+            }
+            taskEXIT_CRITICAL(&gw_lock);
+        }
+    }
 }
 
 void can_gateway_init(void)
 {
+    if (gw_fwd_queue == NULL) {
+        gw_fwd_queue = xQueueCreateStatic(GW_FWD_QUEUE_DEPTH, sizeof(gw_fwd_item_t),
+                                          gw_fwd_queue_storage, &gw_fwd_queue_buf);
+        xTaskCreate(can_gw_task, "can_gw", 3072, NULL, 4, NULL);
+    }
     can_bus_register_rx_tap(can_gateway_rx_tap);
-    ESP_LOGI(TAG, "CAN gateway 24-slot filter registered (FUN_ram_4807c66a freshness/monotonic/dedup)");
+    ESP_LOGI(TAG, "CAN gateway 24-slot filter & active forwarder registered (FUN_ram_4807c66a)");
 }
 
 can_gateway_stats_t can_gateway_snapshot(void)

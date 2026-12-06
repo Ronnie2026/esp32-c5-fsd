@@ -4,6 +4,7 @@
 #include "esp_http_server.h"
 
 void vehicle_cabin_init(void);
+bool vehicle_cabin_gateway_enabled(void);
 
 esp_err_t ambient_config_handler(httpd_req_t *request);
 esp_err_t seat_scenes_handler(httpd_req_t *request);

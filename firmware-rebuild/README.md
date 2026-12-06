@@ -1,14 +1,15 @@
 # ESP32-P4 固件重建
 
 > [!WARNING]
-> **当前版本 `v0.55.0` 默认处于纯只读 `Listen-Only` 关闭发帧状态（可在管理页随时一键开启），已完成核心车控闭环的静态反编译重建与离线验证，实机台架对比验收前切勿直接用于实车控制。**
+> **当前版本 `v0.56.0` 默认处于纯只读 `Listen-Only` 关闭发帧状态（可在管理页随时一键开启），已完成 CAN 核心全部模块（网关主动转发、`0x273` 三路子状态机与周期调度、`0x3EE`/`0x255`/`0x346` 辅助处理器）的静态反编译重建与 115 项离线验证，实机台架对比验收前切勿直接用于实车控制。**
 > 完整安全与反编译缺漏审计（原版 `P2.3.0.3` 与重建版对比）请见根目录 [../README.md](../README.md)。
 
-## 当前状态与工程结构（v0.55.0）
+## 当前状态与工程结构（v0.56.0）
 
-- **最新归档基线**：`artifacts/0.55.0/`（基于 ESP-IDF `6.1.1`，目标 `ESP32-P4 rev 3.1` / `16 MiB Flash`，与 `../reference-firmware/` 中的参考分区表逐字节一致；阶段交接见 [HANDOFF.md](HANDOFF.md)）。
-- **核心 CAN 车控闭环（`v0.53.0`–`v0.55.0`）**：
-  - `v0.55.0` 新增 [can_control_loop.c](main/can_control_loop.c)（对照 `FUN_ram_4811d176`、`FUN_ram_4807d7d4`、`FUN_ram_480c7882`/`48107100`/`4811667c`）：实现 ISR 静态队列缓冲、独立 `can_ctrl_task` 闭环任务、急停/listen-only/总线在线/5000ms 冷却/Drive 挡位(`300ms`)/DAS `0x399` 校验和(`500ms`) 安全预检、退防会话递增与 24-bit `seq24` 提交门控；同步将 [can_gateway.c](main/can_gateway.c) 升级至 `FUN_ram_4807c66a` 24 槽去重保鲜模型，在 [vehicle_features.c](main/vehicle_features.c) 接入 `vehicle_features_get_flags()` 与 `/torque_nag/status` 遥测，并新增离线闭环测试 [test_can_control_loop.py](tools/test_can_control_loop.py)（`41/41` 断言通过）。
+- **最新归档基线**：`artifacts/0.56.0/`（基于 ESP-IDF `6.1.1`，目标 `ESP32-P4 rev 3.1` / `16 MiB Flash`，与 `../reference-firmware/` 中的参考分区表逐字节一致；阶段交接见 [HANDOFF.md](HANDOFF.md)）。
+- **CAN 核心拼图全量闭合（`v0.53.0`–`v0.56.0`）**：
+  - `v0.56.0` 新增 [can_helpers.c](main/can_helpers.c)（`FUN_ram_480fd3d8` `0x3EE`/`0x3E8`/`0x257`/`0x2F8`/`0x39B`/`0x045`、`FUN_ram_480fcd0a` `0x255`/`0x12B`、`FUN_ram_480fbd8a` `0x346` 三采样消抖），为 [can_gateway.c](main/can_gateway.c) 补全跨总线主动镜像转发队列 `can_gw_task`，在 [can_control_loop.c](main/can_control_loop.c) 展开 `0x273` 三路子状态机与 `100ms` 周期重发调度，并新增 [test_can_helpers_and_gw.py](tools/test_can_helpers_and_gw.py)（`33/33` 断言通过）。
+  - `v0.55.0` 新增 [can_control_loop.c](main/can_control_loop.c)（对照 `FUN_ram_4811d176`、`FUN_ram_4807d7d4`）：实现 ISR 静态队列缓冲、急停/listen-only/总线在线/5000ms 冷却/Drive 挡位(`300ms`)/DAS `0x399` 校验和(`500ms`) 安全预检与 24-bit `seq24` 提交门控，并新增 [test_can_control_loop.py](tools/test_can_control_loop.py)（`41/41` 断言通过）。
   - `v0.54.0` 新增 [can_tx_encoder.c](main/can_tx_encoder.c) 对照 `FUN_ram_48074f78` 实现 `can_tx_rewrite_frame()` 与双锁提交 `can_tx_submit_rewritten()`（覆盖 Bus 0 `0x350`/`0x439`/`0x43A` 与 Bus 1 `0x3C2`/`0x102`/`0x36B`/`0x3A1` Rolling Counter + `0xC0` 校验和 + 无变更拦截），将 `management_auth_is_authenticated()` 全量串联至写接口，并新增 [test_can_parity.py](tools/test_can_parity.py)（`41/41` 断言通过）。
   - `v0.53.0` 导出第 3 批 Ghidra 反编译 `../analysis-P2.3.0.3/can-tx-core-decompile.txt`（10 个核心函数，2,240 行）。
 - **运行时 CAN 发送开关（`v0.52.1`）**：`sdkconfig.defaults` 与 `Kconfig.projbuild` 默认将 `CONFIG_P4_ALLOW_UNVERIFIED_CAN_TX` 设为关闭（`listen-only`），同时提供 [dashboard.html](main/dashboard.html) 网页一键开关与 `GET/POST /api/can/tx-switch`（NVS `p4_can/tx_enabled` 持久化），无需重编即可随时开启/关闭主动发帧（`normal` / `listen-only`）。
@@ -18,8 +19,8 @@
 - **安全开关说明**：在 [Kconfig.projbuild](main/Kconfig.projbuild) 的 `CAN bus safety` 菜单下提供 `CONFIG_P4_ALLOW_UNVERIFIED_CAN_TX`（默认 `n`），关闭时强制锁定 `TWAI listen-only` 模式并禁用 `can_bus_transmit()` 与 `/api/can-experiment/start`（返回 `403 can_tx_locked_listen_only`）。
 - **PC 无硬件调试模拟器**：新增 [pc_simulator.py](tools/pc_simulator.py)，可在本机启动 `http://127.0.0.1:8080/`（加载 `main/dashboard.html`）与 `http://127.0.0.1:8080/sim`（CAN 帧注入控制台）。
 - **核心目录**：
-  - `main/`：共 `38` 个 C 源文件与头文件，累计注册 `114` 个方法+URI 句柄（`95` 条独立路径），涵盖管理/鉴权/云端状态/诊断/OTA/Wi-Fi、3 路 TWAI CAN 驱动（`can_bus.c` 含 `/api/can/tx-switch`）、24 槽网关过滤（`can_gateway.c`）、核心车控闭环（`can_control_loop.c`）、TX 帧重写器（`can_tx_encoder.c`）、PSRAM 录制器（`can_recorder.c`）、被动遥测解码（`tesla_can.c`）、CAN 实验接口（`can_experiment.c`）以及车控/座舱配置骨架（`vehicle_protocol.c`、`vehicle_features.c`、`vehicle_cabin.c`）。
-  - `tools/`：[build-p4.ps1](tools/build-p4.ps1)、[test_can_parity.py](tools/test_can_parity.py)、[test_can_control_loop.py](tools/test_can_control_loop.py)、[pc_simulator.py](tools/pc_simulator.py)、[verify_ota_manifest.py](tools/verify_ota_manifest.py)。
+  - `main/`：共 `40` 个 C 源文件与头文件，累计注册 `114` 个方法+URI 句柄（`95` 条独立路径），涵盖管理/鉴权/云端状态/诊断/OTA/Wi-Fi、3 路 TWAI CAN 驱动（`can_bus.c` 含 `/api/can/tx-switch`）、24 槽网关与主动转发（`can_gateway.c`）、核心车控闭环（`can_control_loop.c`）、辅助处理器（`can_helpers.c`）、TX 帧重写器（`can_tx_encoder.c`）、PSRAM 录制器（`can_recorder.c`）、被动遥测解码（`tesla_can.c`）、CAN 实验接口（`can_experiment.c`）以及车控/座舱配置骨架（`vehicle_protocol.c`、`vehicle_features.c`、`vehicle_cabin.c`）。
+  - `tools/`：[build-p4.ps1](tools/build-p4.ps1)、[test_can_parity.py](tools/test_can_parity.py)、[test_can_control_loop.py](tools/test_can_control_loop.py)、[test_can_helpers_and_gw.py](tools/test_can_helpers_and_gw.py)、[pc_simulator.py](tools/pc_simulator.py)、[verify_ota_manifest.py](tools/verify_ota_manifest.py)。
   - `../reference-firmware/`：原版 `LineFlash` 与 `OTA` 参考样本；`../analysis-P2.3.0.3/`：Ghidra 逆向工程库与反编译导出记录。
 - **已知安全边界**：`vehicle_*` 与 `/cloud/*` 尚未实现原版 CAN 发送控制闭环、云端上行与 BLE/音频驱动；`can_bus.c` 默认处于 `listen-only` 纯只读模式并支持通过网页开关随时开启发帧，剩余底层 CAN TX 编码差异详查根目录审计表。
 
