@@ -6,6 +6,7 @@
 #include "esp_mac.h"
 #include "esp_ota_ops.h"
 #include "esp_random.h"
+#include "firmware_online_status.h"
 #include "firmware_upload.h"
 #include "management_network.h"
 #include "management_onboarding.h"
@@ -45,6 +46,18 @@ static bool record_is_valid(void)
     return strspn(record.requested_boot, "0123456789abcdef") == 16;
 }
 
+static esp_err_t clear_nvs_namespace(const char *ns)
+{
+    nvs_handle_t settings;
+    esp_err_t error = nvs_open(ns, NVS_READWRITE, &settings);
+    if (error == ESP_ERR_NVS_NOT_FOUND) return ESP_OK;
+    if (error != ESP_OK) return error;
+    error = nvs_erase_all(settings);
+    if (error == ESP_OK) error = nvs_commit(settings);
+    nvs_close(settings);
+    return error;
+}
+
 void management_factory_reset_init(void)
 {
     uint8_t mac[6];
@@ -62,7 +75,9 @@ void management_factory_reset_init(void)
     if (error != ESP_OK && error != ESP_ERR_NVS_NOT_FOUND) return;
 
     if (record.phase == RESET_PENDING && strcmp(record.requested_boot, board_boot_session_id()) != 0) {
-        record.phase = management_onboarding_clear() == ESP_OK ? RESET_COMPLETED : RESET_FAILED;
+        esp_err_t onboard_err = management_onboarding_clear();
+        esp_err_t mgmt_err = clear_nvs_namespace("p4_mgmt");
+        record.phase = (onboard_err == ESP_OK && mgmt_err == ESP_OK) ? RESET_COMPLETED : RESET_FAILED;
         if (store_record() != ESP_OK) record.phase = RESET_FAILED;
     }
     available = true;
@@ -101,7 +116,7 @@ esp_err_t management_factory_reset_status(httpd_req_t *request)
     char body[280];
     snprintf(body, sizeof(body),
         "{\"ok\":true,\"device_id\":\"%s\",\"boot_id\":\"%s\",\"token\":\"%s\","
-        "\"phase\":\"%s\",\"request_id\":\"%s\",\"error\":\"%s\",\"scope\":\"local_onboarding\"}",
+        "\"phase\":\"%s\",\"request_id\":\"%s\",\"error\":\"%s\",\"scope\":\"device_settings\"}",
         device_id, board_boot_session_id(), token, phases[record.phase], id,
         record.phase == RESET_FAILED ? "persistence_failed" : "");
     return send_json(request, "200 OK", body);
@@ -159,8 +174,8 @@ esp_err_t management_factory_reset_submit(httpd_req_t *request)
     const esp_partition_t *running = esp_ota_get_running_partition();
     bool pending_verify = running != NULL && esp_ota_get_state_partition(running, &state) == ESP_OK &&
                           state == ESP_OTA_IMG_PENDING_VERIFY;
-    if (pending_verify || firmware_upload_busy() || management_network_ap_update_pending() ||
-        station_uplink_status().apply_pending || wifi_scan_active()) {
+    if (pending_verify || firmware_upload_busy() || firmware_online_busy() ||
+        management_network_ap_update_pending() || station_uplink_status().apply_pending || wifi_scan_active()) {
         return send_json(request, "409 Conflict", "{\"ok\":false,\"error\":\"device_busy\"}");
     }
     record.phase = RESET_PENDING;

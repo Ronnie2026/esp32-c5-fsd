@@ -11,6 +11,12 @@
 #include "board_coredump.h"
 #include "board_runtime.h"
 #include "board_temperature.h"
+#include "can_bus.h"
+#include "can_experiment.h"
+#include "can_recorder.h"
+#include "vehicle_cabin.h"
+#include "vehicle_features.h"
+#include "vehicle_protocol.h"
 #include "dashboard.h"
 #include "firmware_boot_health.h"
 #include "firmware_online_status.h"
@@ -22,6 +28,7 @@
 #include "management_onboarding.h"
 #include "management_restart.h"
 #include "system_status.h"
+#include "tesla_can.h"
 #include "web_diagnostics.h"
 #include "wifi_scan.h"
 #include "wifi_provisioning.h"
@@ -54,6 +61,13 @@ void app_main(void)
     board_temperature_init();
     board_runtime_start();
     wifi_provisioning_migrate();
+    can_bus_init();
+    can_recorder_init();
+    vehicle_protocol_init();
+    vehicle_features_init();
+    vehicle_cabin_init();
+    can_experiment_init();
+    tesla_can_init();
 
     esp_netif_t *access_point = management_network_start();
     if (access_point == NULL) {
@@ -75,7 +89,7 @@ void app_main(void)
     config.if_name = &management_interface;
     config.open_fn = web_metrics_open_session;
     config.stack_size = 6144;
-    config.max_uri_handlers = 26;
+    config.max_uri_handlers = 96;
     ESP_ERROR_CHECK(httpd_start(&server, &config));
     management_network_start_ap_auto_off(server);
 
@@ -101,6 +115,8 @@ void app_main(void)
         {.uri = "/factory-reset", .method = HTTP_POST, .handler = management_factory_reset_submit},
         {.uri = "/ota/online/status", .method = HTTP_GET, .handler = firmware_online_status_handler},
         {.uri = "/ota/online/check", .method = HTTP_POST, .handler = firmware_online_check_handler},
+        {.uri = "/ota/online/madrid", .method = HTTP_POST, .handler = firmware_online_madrid_handler},
+        {.uri = "/ota/online/install", .method = HTTP_POST, .handler = firmware_online_install_handler},
     };
     for (size_t i = 0; i < sizeof(web_routes) / sizeof(web_routes[0]); ++i) {
         ESP_ERROR_CHECK(httpd_register_uri_handler(server, &web_routes[i]));
@@ -179,6 +195,71 @@ void app_main(void)
     };
     for (size_t i = 0; i < sizeof(upload_routes) / sizeof(upload_routes[0]); i++) {
         ESP_ERROR_CHECK(httpd_register_uri_handler(server, &upload_routes[i]));
+    }
+    const httpd_uri_t can_routes[] = {
+        {.uri = "/can_pin_layout", .method = HTTP_GET, .handler = can_pin_layout_handler},
+        {.uri = "/can_pin_layout", .method = HTTP_POST, .handler = can_pin_layout_handler},
+        {.uri = "/can_diag", .method = HTTP_GET, .handler = can_diag_handler},
+        {.uri = "/can_hot_ids", .method = HTTP_GET, .handler = can_hot_ids_handler},
+        {.uri = "/status", .method = HTTP_GET, .handler = can_status_handler},
+        {.uri = "/runtime_status", .method = HTTP_GET, .handler = can_runtime_status_handler},
+        {.uri = "/rec_status", .method = HTTP_GET, .handler = rec_status_handler},
+        {.uri = "/rec_start", .method = HTTP_POST, .handler = rec_start_handler},
+        {.uri = "/rec_stop", .method = HTTP_POST, .handler = rec_stop_handler},
+        {.uri = "/rec_clear", .method = HTTP_POST, .handler = rec_clear_handler},
+        {.uri = "/rec_download", .method = HTTP_GET, .handler = rec_download_handler},
+        {.uri = "/api/vehicle-protocol/config", .method = HTTP_GET, .handler = vehicle_protocol_config_handler},
+        {.uri = "/api/vehicle-protocol/config", .method = HTTP_POST, .handler = vehicle_protocol_config_handler},
+        {.uri = "/api/assist-mode/config", .method = HTTP_GET, .handler = assist_mode_config_handler},
+        {.uri = "/api/assist-mode/config", .method = HTTP_POST, .handler = assist_mode_config_handler},
+        {.uri = "/api/v14-activation-mode/config", .method = HTTP_GET, .handler = v14_activation_mode_config_handler},
+        {.uri = "/api/v14-activation-mode/config", .method = HTTP_POST, .handler = v14_activation_mode_config_handler},
+        {.uri = "/fsd_activation/config", .method = HTTP_GET, .handler = fsd_activation_config_handler},
+        {.uri = "/fsd_activation/config", .method = HTTP_POST, .handler = fsd_activation_config_handler},
+        {.uri = "/fsd_auto_start/master", .method = HTTP_POST, .handler = fsd_auto_start_master_handler},
+        {.uri = "/speed_target/config", .method = HTTP_GET, .handler = speed_target_config_handler},
+        {.uri = "/speed_target/save", .method = HTTP_POST, .handler = speed_target_save_handler},
+        {.uri = "/rear_fog/config", .method = HTTP_GET, .handler = rear_fog_config_handler},
+        {.uri = "/rear_fog/config", .method = HTTP_POST, .handler = rear_fog_config_handler},
+        {.uri = "/rear_fog/runtime", .method = HTTP_POST, .handler = rear_fog_runtime_handler},
+        {.uri = "/torque_nag/status", .method = HTTP_GET, .handler = torque_nag_status_handler},
+        {.uri = "/ap_features/config", .method = HTTP_GET, .handler = ap_features_config_handler},
+        {.uri = "/ap_features/save", .method = HTTP_POST, .handler = ap_features_save_handler},
+        {.uri = "/ambient_config", .method = HTTP_GET, .handler = ambient_config_handler},
+        {.uri = "/ambient_config", .method = HTTP_POST, .handler = ambient_config_handler},
+        {.uri = "/api/seat/scenes", .method = HTTP_GET, .handler = seat_scenes_handler},
+        {.uri = "/api/seat/scenes", .method = HTTP_POST, .handler = seat_scenes_handler},
+        {.uri = "/seat_action", .method = HTTP_POST, .handler = seat_action_handler},
+        {.uri = "/api/voice/config", .method = HTTP_GET, .handler = voice_config_handler},
+        {.uri = "/api/voice/config", .method = HTTP_POST, .handler = voice_config_handler},
+        {.uri = "/config/ble_obstacle", .method = HTTP_GET, .handler = ble_obstacle_config_handler},
+        {.uri = "/config/ble_obstacle", .method = HTTP_POST, .handler = ble_obstacle_config_handler},
+        {.uri = "/config/uss_radar", .method = HTTP_GET, .handler = uss_radar_config_handler},
+        {.uri = "/config/uss_radar", .method = HTTP_POST, .handler = uss_radar_config_handler},
+        {.uri = "/driver_profiles", .method = HTTP_GET, .handler = driver_profiles_handler},
+        {.uri = "/api/vin-broadcast", .method = HTTP_GET, .handler = vin_broadcast_handler},
+        {.uri = "/api/vin-broadcast", .method = HTTP_POST, .handler = vin_broadcast_handler},
+        {.uri = "/gateway/status", .method = HTTP_GET, .handler = gateway_status_handler},
+        {.uri = "/gateway/config", .method = HTTP_GET, .handler = gateway_config_handler},
+        {.uri = "/gateway/config", .method = HTTP_POST, .handler = gateway_config_handler},
+        {.uri = "/config", .method = HTTP_GET, .handler = global_config_handler},
+        {.uri = "/save", .method = HTTP_POST, .handler = global_save_handler},
+        {.uri = "/api/can-experiment/status", .method = HTTP_GET, .handler = can_experiment_status_handler},
+        {.uri = "/api/can-experiment/presets", .method = HTTP_GET, .handler = can_experiment_presets_handler},
+        {.uri = "/api/can-experiment/presets", .method = HTTP_POST, .handler = can_experiment_presets_handler},
+        {.uri = "/api/can-experiment/presets", .method = HTTP_DELETE, .handler = can_experiment_presets_handler},
+        {.uri = "/api/can-experiment/listen", .method = HTTP_POST, .handler = can_experiment_listen_handler},
+        {.uri = "/api/can-experiment/listen/stop", .method = HTTP_POST, .handler = can_experiment_listen_stop_handler},
+        {.uri = "/api/can-experiment/source/confirm", .method = HTTP_POST, .handler = can_experiment_source_confirm_handler},
+        {.uri = "/api/can-experiment/validate", .method = HTTP_POST, .handler = can_experiment_validate_handler},
+        {.uri = "/api/can-experiment/start", .method = HTTP_POST, .handler = can_experiment_start_handler},
+        {.uri = "/api/can-experiment/stop", .method = HTTP_POST, .handler = can_experiment_stop_handler},
+        {.uri = "/online/connectivity_check.txt", .method = HTTP_GET, .handler = online_connectivity_check_handler},
+        {.uri = "/online/status.html", .method = HTTP_GET, .handler = online_status_html_handler},
+        {.uri = "/api/can/telemetry", .method = HTTP_GET, .handler = tesla_can_telemetry_handler},
+    };
+    for (size_t i = 0; i < sizeof(can_routes) / sizeof(can_routes[0]); i++) {
+        ESP_ERROR_CHECK(httpd_register_uri_handler(server, &can_routes[i]));
     }
     firmware_boot_health_publish_management(access_point, server);
 }

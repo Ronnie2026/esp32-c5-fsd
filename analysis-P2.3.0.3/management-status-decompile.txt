@@ -1,0 +1,314 @@
+anchor 48084f4e => FUN_ram_48084f4e
+
+/* WARNING: Globals starting with '_' overlap smaller symbols at the same address */
+
+void FUN_ram_48084f4e(void)
+
+{
+  char cVar1;
+  int iVar2;
+  uint uVar3;
+  int iVar4;
+  int iVar5;
+  int iVar6;
+  undefined4 uStack_44;
+  undefined4 ***pppuStack_40;
+  uint auStack_3c [3];
+  undefined4 ***apppuStack_30 [2];
+  uint uStack_28;
+  byte bStack_21;
+  
+  FUN_ram_4804cb52(apppuStack_30);
+  iVar2 = _DAT_ram_4ff60ae0;
+  iVar5 = _DAT_ram_4ff60ad4;
+  if ((char)bStack_21 < '\0') {
+    apppuStack_30[0] = apppuStack_30;
+    uStack_28 = bStack_21 & 0x7f;
+  }
+  else if (apppuStack_30[0] == (undefined4 ***)0x0) {
+    uStack_28 = 0;
+  }
+  uStack_44 = 200;
+  cVar1 = *(char *)(_DAT_ram_4ff60ad4 * 0x1d40 + _DAT_ram_4ff60ae0 + 0x44c);
+  pppuStack_40 = apppuStack_30[0];
+  auStack_3c[0] = uStack_28;
+  if ((cVar1 != '\0') && (cVar1 != '\x06')) {
+    if ((_DAT_ram_4ff60abc != (code *)0x0) && (DAT_ram_4ff60ac0 == '\0')) {
+      DAT_ram_4ff60ac0 = 1;
+      (*_DAT_ram_4ff60abc)(&uStack_44,&pppuStack_40,auStack_3c);
+      DAT_ram_4ff60ac0 = '\0';
+    }
+    uVar3 = auStack_3c[0];
+    if (auStack_3c[0] == 0) {
+      uVar3 = 1;
+    }
+    iVar4 = FUN_ram_4ff206d8(uVar3,0x404);
+    iVar6 = iVar2 + iVar5 * 0x1d40;
+    *(int *)(iVar6 + 0x1cdc) = iVar4;
+    if (iVar4 == 0) {
+      if (*(char *)(iVar6 + 0x44c) != '\0') {
+        FUN_ram_48083fd0(iVar2 + iVar5 * 0x1d40 + 0x1c,7);
+      }
+    }
+    else {
+      if (auStack_3c[0] != 0) {
+        FUN_ram_4ff48810(iVar4,pppuStack_40,auStack_3c[0]);
+        iVar4 = *(int *)(iVar6 + 0x1cdc);
+      }
+      iVar5 = _DAT_ram_4ff60ae0 + _DAT_ram_4ff60ad4 * 0x1d40;
+      if ((*(char *)(iVar5 + 0x44c) != '\0') && (*(char *)(iVar5 + 0x44c) != '\x06')) {
+        *(int *)(iVar5 + 0x1ce0) = iVar4;
+        *(uint *)(iVar5 + 0x1ce4) = auStack_3c[0];
+        *(undefined4 *)(iVar5 + 0x1ce8) = 0;
+        FUN_ram_480845bc(&DAT_ram_4ff60a90,uStack_44,"application/json",iVar5,&LAB_ram_48034b72);
+      }
+    }
+  }
+  FUN_ram_4802cc88(apppuStack_30);
+  return;
+}
+
+
+anchor 480e4cae => FUN_ram_480e4cae
+
+/* WARNING: Globals starting with '_' overlap smaller symbols at the same address */
+
+void FUN_ram_480e4cae(void)
+
+{
+  char cVar1;
+  int iVar2;
+  uint uVar3;
+  int iVar4;
+  undefined1 *puVar5;
+  char *pcVar6;
+  int iVar7;
+  int iVar8;
+  undefined4 uVar9;
+  undefined4 uStack_284;
+  undefined4 ****ppppuStack_280;
+  undefined4 ****appppuStack_27c [2];
+  uint uStack_274;
+  byte bStack_26d;
+  uint auStack_26c [4];
+  int iStack_25c;
+  undefined1 *puStack_258;
+  undefined1 *puStack_24c;
+  uint uStack_248;
+  uint uStack_244;
+  int iStack_240;
+  undefined4 uStack_23c;
+  undefined4 uStack_238;
+  undefined4 uStack_234;
+  undefined4 uStack_230;
+  undefined4 uStack_22c;
+  undefined4 uStack_228;
+  ushort uStack_224;
+  undefined1 auStack_220 [520];
+  
+  iVar4 = _DAT_ram_4ff73760;
+  iVar2 = _DAT_ram_4ff7375c;
+  iVar7 = _DAT_ram_4ff73758;
+  FUN_ram_4802cf92(appppuStack_27c,&DAT_ram_48225448);
+  FUN_ram_4802cf92(auStack_220,"P2.3.0.3");
+  FUN_ram_48037e36(appppuStack_27c,"version",auStack_220);
+  FUN_ram_4802cc88(auStack_220);
+  FUN_ram_4802cf92(auStack_220,"P2.3.0.3");
+  FUN_ram_48037e36(appppuStack_27c,"buildVersion",auStack_220);
+  FUN_ram_4802cc88(auStack_220);
+  FUN_ram_4802cf92(auStack_220,"f59717fb2123757677dc0a9664e136d9c3c561ef");
+  FUN_ram_48037e36(appppuStack_27c,"sourceCommit",auStack_220);
+  FUN_ram_4802cc88(auStack_220);
+  cVar1 = DAT_ram_48298e15;
+  FUN_ram_48037ac6(appppuStack_27c,"sourceDirty");
+  if (cVar1 == '\0') {
+    FUN_ram_4802d616(appppuStack_27c,"false");
+  }
+  else {
+    FUN_ram_4802d616(appppuStack_27c,&DAT_ram_48225130);
+  }
+  puVar5 = (undefined1 *)(iVar4 + 0x18);
+  if (iVar4 == 0) {
+    puVar5 = &DAT_ram_482429ac;
+  }
+  FUN_ram_4802cf92(auStack_220,puVar5);
+  FUN_ram_48037e36(appppuStack_27c,&DAT_ram_48229d60,auStack_220);
+  FUN_ram_4802cc88(auStack_220);
+  FUN_ram_48037e36(appppuStack_27c,"appElfSha256",&DAT_ram_4ff60594);
+  puVar5 = (undefined1 *)(iVar2 + 0x18);
+  if (iVar2 == 0) {
+    puVar5 = &DAT_ram_482429ac;
+  }
+  FUN_ram_4802cf92(auStack_220,puVar5);
+  FUN_ram_48037e36(appppuStack_27c,"bootSlot",auStack_220);
+  FUN_ram_4802cc88(auStack_220);
+  puVar5 = (undefined1 *)(iVar7 + 0x18);
+  if (iVar7 == 0) {
+    puVar5 = &DAT_ram_482429ac;
+  }
+  FUN_ram_4802cf92(auStack_220,puVar5);
+  FUN_ram_48037e36(appppuStack_27c,"targetSlot",auStack_220);
+  FUN_ram_4802cc88(auStack_220);
+  if ((iVar4 == 0) || (iVar4 != iVar2)) {
+    FUN_ram_48037ac6(appppuStack_27c,"bootMatchesRunning");
+    pcVar6 = "false";
+  }
+  else {
+    FUN_ram_48037ac6(appppuStack_27c,"bootMatchesRunning");
+    pcVar6 = "true";
+  }
+  FUN_ram_4802d616(appppuStack_27c,pcVar6);
+  uVar9 = 0;
+  if (iVar7 != 0) {
+    uVar9 = *(undefined4 *)(iVar7 + 0x10);
+  }
+  FUN_ram_48037ac6(appppuStack_27c,"maxSize");
+  FUN_ram_4802d12e(auStack_220,uVar9,10);
+  FUN_ram_4802d532(appppuStack_27c,auStack_220);
+  FUN_ram_4802cc88(auStack_220);
+  FUN_ram_48037e36(appppuStack_27c,"token",&DAT_ram_4ff60154);
+  cVar1 = DAT_ram_4ff73764;
+  if (DAT_ram_4ff73765 == '\0') {
+    FUN_ram_48037ac6(appppuStack_27c,"bootValidationKnown");
+    if (cVar1 != '\0') {
+      FUN_ram_4802d616(appppuStack_27c,&DAT_ram_48225130);
+      FUN_ram_48037ac6(appppuStack_27c,"pendingVerify");
+      pcVar6 = "true";
+      goto LAB_ram_480e4eb8;
+    }
+    FUN_ram_4802d616(appppuStack_27c,"false");
+    FUN_ram_48037ac6(appppuStack_27c,"pendingVerify");
+  }
+  else if (DAT_ram_4ff73764 == '\0') {
+    FUN_ram_48037ac6(appppuStack_27c,"bootValidationKnown");
+    FUN_ram_4802d616(appppuStack_27c,&DAT_ram_48225130);
+    FUN_ram_48037ac6(appppuStack_27c,"pendingVerify");
+  }
+  else {
+    FUN_ram_48037ac6(appppuStack_27c,"bootValidationKnown");
+    FUN_ram_4802d616(appppuStack_27c,&DAT_ram_48225130);
+    FUN_ram_48037ac6(appppuStack_27c,"pendingVerify");
+  }
+  pcVar6 = "false";
+LAB_ram_480e4eb8:
+  FUN_ram_4802d616(appppuStack_27c,pcVar6);
+  FUN_ram_48046f48(appppuStack_27c);
+  if (DAT_ram_4ff60150 == 2) {
+    pcVar6 = "writing";
+  }
+  else if (DAT_ram_4ff60150 < 3) {
+    if (DAT_ram_4ff60150 == 0) {
+      pcVar6 = "idle";
+    }
+    else {
+      pcVar6 = "ready";
+    }
+  }
+  else if (DAT_ram_4ff60150 == 3) {
+    pcVar6 = "succeeded";
+  }
+  else {
+    pcVar6 = "failed";
+  }
+  FUN_ram_4802cf92(auStack_220,pcVar6);
+  FUN_ram_48037e36(appppuStack_27c,"state",auStack_220);
+  FUN_ram_4802cc88(auStack_220);
+  FUN_ram_48037e36(appppuStack_27c,"error",&DAT_ram_4ff60164);
+  uVar9 = _DAT_ram_4ff60184;
+  FUN_ram_48037ac6(appppuStack_27c,"bytes");
+  FUN_ram_4802d0a2(auStack_220,uVar9,10);
+  FUN_ram_4802d532(appppuStack_27c,auStack_220);
+  FUN_ram_4802cc88(auStack_220);
+  FUN_ram_48044e14(appppuStack_27c);
+  (*(code *)&SUB_ram_4fc00268)(auStack_220,0,0x200);
+  auStack_220[0] = 0x7b;
+  uStack_248 = 0x200;
+  uStack_238 = 0;
+  uStack_234 = 0;
+  uStack_22c = 0;
+  uStack_228 = 0;
+  uStack_224 = 1;
+  uStack_244 = 1;
+  uStack_23c = 1;
+  uStack_230 = 1;
+  iStack_240 = 1;
+  puStack_24c = auStack_220;
+  FUN_ram_480e49ac(&puStack_24c);
+  uVar3 = uStack_244;
+  puVar5 = puStack_24c;
+  if (((((char)uStack_224 == '\0') || (iStack_240 != 1)) || ((char)uStack_230 == '\0')) ||
+     ((uStack_248 < uStack_244 || (uStack_248 - uStack_244 < 2)))) {
+    uStack_224 = uStack_224 & 0xff00;
+  }
+  else {
+    puStack_24c[uStack_244] = 0x7d;
+    puStack_24c[uStack_244 + 1] = 0;
+    iStack_240 = 0;
+    uStack_244 = uStack_244 + 1;
+    FUN_ram_4802d644(appppuStack_27c,0x2c);
+    FUN_ram_4802cf92(auStack_26c,puVar5 + 1);
+    FUN_ram_4802da40(&iStack_25c,auStack_26c,0,uVar3 - 1);
+    FUN_ram_4802d532(appppuStack_27c,&iStack_25c);
+    FUN_ram_4802cc88(&iStack_25c);
+    FUN_ram_4802cc88(auStack_26c);
+  }
+  FUN_ram_4802d644(appppuStack_27c,0x7d);
+  FUN_ram_4802cf92(auStack_26c,"Cache-Control");
+  FUN_ram_4802cf92(&iStack_25c,"no-store");
+  FUN_ram_480848e0(_DAT_ram_4ff60ad4,_DAT_ram_4ff60ae0,auStack_26c,&iStack_25c);
+  FUN_ram_4802cc88(&iStack_25c);
+  FUN_ram_4802cc88(auStack_26c);
+  iVar2 = _DAT_ram_4ff60ae0;
+  iVar7 = _DAT_ram_4ff60ad4;
+  if ((char)bStack_26d < '\0') {
+    appppuStack_27c[0] = appppuStack_27c;
+    auStack_26c[0] = bStack_26d & 0x7f;
+  }
+  else {
+    auStack_26c[0] = 0;
+    if (appppuStack_27c[0] != (undefined4 ****)0x0) {
+      auStack_26c[0] = uStack_274;
+    }
+  }
+  uStack_284 = 200;
+  cVar1 = *(char *)(_DAT_ram_4ff60ad4 * 0x1d40 + _DAT_ram_4ff60ae0 + 0x44c);
+  ppppuStack_280 = appppuStack_27c[0];
+  if ((cVar1 != '\0') && (cVar1 != '\x06')) {
+    if ((_DAT_ram_4ff60abc != (code *)0x0) && (DAT_ram_4ff60ac0 == '\0')) {
+      DAT_ram_4ff60ac0 = 1;
+      (*_DAT_ram_4ff60abc)(&uStack_284,&ppppuStack_280,auStack_26c);
+      DAT_ram_4ff60ac0 = '\0';
+    }
+    uVar3 = auStack_26c[0];
+    if (auStack_26c[0] == 0) {
+      uVar3 = 1;
+    }
+    iVar4 = FUN_ram_4ff206d8(uVar3,0x404);
+    iVar8 = iVar2 + iVar7 * 0x1d40;
+    *(int *)(iVar8 + 0x1cdc) = iVar4;
+    if (iVar4 == 0) {
+      if (*(char *)(iVar8 + 0x44c) != '\0') {
+        FUN_ram_48083fd0(iVar2 + iVar7 * 0x1d40 + 0x1c,7);
+      }
+    }
+    else {
+      if (auStack_26c[0] != 0) {
+        FUN_ram_4ff48810(iVar4,ppppuStack_280,auStack_26c[0]);
+        iVar4 = *(int *)(iVar8 + 0x1cdc);
+      }
+      iVar7 = _DAT_ram_4ff60ae0 + _DAT_ram_4ff60ad4 * 0x1d40;
+      if ((*(char *)(iVar7 + 0x44c) != '\0') && (*(char *)(iVar7 + 0x44c) != '\x06')) {
+        *(int *)(iVar7 + 0x1ce0) = iVar4;
+        *(uint *)(iVar7 + 0x1ce4) = auStack_26c[0];
+        *(undefined4 *)(iVar7 + 0x1ce8) = 0;
+        puStack_258 = &LAB_ram_48034b72;
+        iStack_25c = iVar7;
+        FUN_ram_480845bc(&DAT_ram_4ff60a90,uStack_284,"application/json",iVar7,&LAB_ram_48034b72);
+      }
+    }
+  }
+  FUN_ram_4802cc88(appppuStack_27c);
+  return;
+}
+
+

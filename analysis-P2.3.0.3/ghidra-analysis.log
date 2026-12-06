@@ -1,0 +1,184 @@
+2026-12-05 15:43:05 INFO  (LoggingInitialization) Using log config file: jar:file:/C:/Users/benbe/AppData/Local/esp32-analysis-tools/ghidra/ghidra_12.2_PUBLIC/Ghidra/Framework/Generic/lib/Generic.jar!/generic.log4j.xml  
+2026-12-05 15:43:05 INFO  (LoggingInitialization) Using log file: C:\Users\benbe\Documents\ChatGPT\esp32\analysis-P2.3.0.3\ghidra-analysis.log  
+2026-12-05 15:43:05 DEBUG (GhidraObjectInputFilter) Including serial input filter: FileSystem/data/client.rmi.serial.filter  
+2026-12-05 15:43:05 INFO  (Preferences) Loading user preferences: C:\Users\benbe\AppData\Roaming\ghidra\ghidra_12.2_PUBLIC\preferences  
+2026-12-05 15:43:05 INFO  (ClassSearcher) Searching for classes...  
+2026-12-05 15:43:08 INFO  (ClassSearcher) Class search complete (2456 ms)  
+2026-12-05 15:43:08 INFO  (DefaultSSLContextInitializer) Initializing SSL Context  
+2026-12-05 15:43:08 INFO  (SecureRandomFactory) Initializing Random Number Generator...  
+2026-12-05 15:43:08 INFO  (SecureRandomFactory) Random Number Generator initialization complete: SHA1PRNG  
+2026-12-05 15:43:08 INFO  (DefaultTrustManagerFactory) Loaded 45 trusted CA certificates from the OS trust store.  
+2026-12-05 15:43:08 INFO  (DefaultTrustManagerFactory) Loaded 117 trusted CA certificates from the Java default trust store.  
+2026-12-05 15:43:09 INFO  (FileCacheMaintenanceDaemon) Starting cache cleanup: C:\Users\benbe\AppData\Local\ghidra\fscache2  
+2026-12-05 15:43:09 INFO  (FileCacheMaintenanceDaemon) Finished cache cleanup, estimated storage used: 0  
+2026-12-05 15:43:09 INFO  (AnalyzeHeadless) Headless startup complete (12432 ms)  
+2026-12-05 15:43:09 INFO  (ClassSearcher) Class searcher loaded 60 extension points (19 false positives)  
+2026-12-05 15:43:09 INFO  (HeadlessAnalyzer) HEADLESS Script Paths:
+    C:\Users\benbe\AppData\Local\esp32-analysis-tools\ghidra\ghidra_12.2_PUBLIC\Ghidra\Features\BSim\ghidra_scripts
+    C:\Users\benbe\AppData\Local\esp32-analysis-tools\ghidra\ghidra_12.2_PUBLIC\Ghidra\Features\PyGhidra\ghidra_scripts
+    C:\Users\benbe\AppData\Local\esp32-analysis-tools\ghidra\ghidra_12.2_PUBLIC\Ghidra\Features\WildcardAssembler\ghidra_scripts
+    C:\Users\benbe\AppData\Local\esp32-analysis-tools\ghidra\ghidra_12.2_PUBLIC\Ghidra\Processors\DATA\ghidra_scripts
+    C:\Users\benbe\Documents\ChatGPT\esp32\analysis-P2.3.0.3
+    C:\Users\benbe\AppData\Local\esp32-analysis-tools\ghidra\ghidra_12.2_PUBLIC\Ghidra\Processors\Atmel\ghidra_scripts
+    C:\Users\benbe\AppData\Local\esp32-analysis-tools\ghidra\ghidra_12.2_PUBLIC\Ghidra\Features\Decompiler\ghidra_scripts
+    C:\Users\benbe\AppData\Local\esp32-analysis-tools\ghidra\ghidra_12.2_PUBLIC\Ghidra\Processors\PIC\ghidra_scripts
+    C:\Users\benbe\AppData\Local\esp32-analysis-tools\ghidra\ghidra_12.2_PUBLIC\Ghidra\Features\MicrosoftCodeAnalyzer\ghidra_scripts
+    C:\Users\benbe\AppData\Local\esp32-analysis-tools\ghidra\ghidra_12.2_PUBLIC\Ghidra\Features\SystemEmulation\ghidra_scripts
+    C:\Users\benbe\AppData\Local\esp32-analysis-tools\ghidra\ghidra_12.2_PUBLIC\Ghidra\Features\PDB\ghidra_scripts
+    C:\Users\benbe\AppData\Local\esp32-analysis-tools\ghidra\ghidra_12.2_PUBLIC\Ghidra\Features\Swift\ghidra_scripts
+    C:\Users\benbe\AppData\Local\esp32-analysis-tools\ghidra\ghidra_12.2_PUBLIC\Ghidra\Processors\8051\ghidra_scripts
+    C:\Users\benbe\AppData\Local\esp32-analysis-tools\ghidra\ghidra_12.2_PUBLIC\Ghidra\Debug\Debugger-rmi-trace\ghidra_scripts
+    C:\Users\benbe\AppData\Local\esp32-analysis-tools\ghidra\ghidra_12.2_PUBLIC\Ghidra\Features\FileFormats\ghidra_scripts
+    C:\Users\benbe\AppData\Local\esp32-analysis-tools\ghidra\ghidra_12.2_PUBLIC\Ghidra\Debug\Debugger\ghidra_scripts
+    C:\Users\benbe\AppData\Local\esp32-analysis-tools\ghidra\ghidra_12.2_PUBLIC\Ghidra\Features\DecompilerDependent\ghidra_scripts
+    C:\Users\benbe\AppData\Local\esp32-analysis-tools\ghidra\ghidra_12.2_PUBLIC\Ghidra\Features\BytePatterns\ghidra_scripts
+    C:\Users\benbe\AppData\Local\esp32-analysis-tools\ghidra\ghidra_12.2_PUBLIC\Ghidra\Features\Base\ghidra_scripts
+    C:\Users\benbe\AppData\Local\esp32-analysis-tools\ghidra\ghidra_12.2_PUBLIC\Ghidra\Features\FunctionID\ghidra_scripts
+    C:\Users\benbe\AppData\Local\esp32-analysis-tools\ghidra\ghidra_12.2_PUBLIC\Ghidra\Features\GnuDemangler\ghidra_scripts
+    C:\Users\benbe\AppData\Local\esp32-analysis-tools\ghidra\ghidra_12.2_PUBLIC\Ghidra\Features\VersionTracking\ghidra_scripts
+    C:\Users\benbe\AppData\Local\esp32-analysis-tools\ghidra\ghidra_12.2_PUBLIC\Ghidra\Processors\JVM\ghidra_scripts  
+2026-12-05 15:43:09 INFO  (HeadlessAnalyzer) HEADLESS: execution starts  
+2026-12-05 15:43:09 INFO  (HeadlessAnalyzer) Creating project: C:\Users\benbe\Documents\ChatGPT\esp32\analysis-P2.3.0.3\P4-Firmware  
+2026-12-05 15:43:09 DEBUG (DefaultProjectManager) No tools found; Installing default tools  
+2026-12-05 15:43:09 DEBUG (DefaultProjectManager) 	no recent project directories found  
+2026-12-05 15:43:10 INFO  (DefaultProject) Creating project: C:\Users\benbe\Documents\ChatGPT\esp32\analysis-P2.3.0.3\P4-Firmware  
+2026-12-05 15:43:10 INFO  (HeadlessAnalyzer) REPORT: Processing input files:   
+2026-12-05 15:43:10 INFO  (HeadlessAnalyzer)      project: C:\Users\benbe\Documents\ChatGPT\esp32\analysis-P2.3.0.3\P4-Firmware  
+2026-12-05 15:43:10 INFO  (HeadlessAnalyzer) IMPORTING: file:///C:/Users/benbe/Documents/ChatGPT/esp32/analysis-P2.3.0.3/p4-import.elf  
+2026-12-05 15:43:15 DEBUG (SleighLanguage) Took 745ms (362ms inside lock) to initialize language C:\Users\benbe\AppData\Local\esp32-analysis-tools\ghidra\ghidra_12.2_PUBLIC\Ghidra\Processors\RISCV\data\languages\andestar_v5.slaspec -> C:\Users\benbe\AppData\Local\esp32-analysis-tools\ghidra\ghidra_12.2_PUBLIC\Ghidra\Processors\RISCV\data\languages\andestar_v5.sla  
+2026-12-05 15:43:15 INFO  (ProgramLoader) Using Loader: Executable and Linking Format (ELF)  
+2026-12-05 15:43:15 INFO  (ProgramLoader) Using Language/Compiler: RISCV:LE:32:AndeStar_v5:gcc  
+2026-12-05 15:43:15 INFO  (ProgramLoader) Using Library Search Path: [., C:\WINDOWS\SysWOW64, C:\Users\benbe\AppData\Local\esp32-analysis-tools\jdk25\jdk-25.0.5.1+2\bin, C:\WINDOWS\Sun\Java\bin, C:\WINDOWS\system32, C:\WINDOWS, C:\Program Files\WindowsApps\OpenAI.CodexPrimaryRuntime.v26-1204-861-0_26.1204.861.0_x64__3k8sg7r9htsxt\dependencies\native\powershell, C:\Users\benbe\.codex\tmp\arg0-windows\codex-arg0weBmBQ, C:\Program Files\WindowsApps\OpenAI.CodexPrimaryRuntime.v26-1204-861-0_26.1204.861.0_x64__3k8sg7r9htsxt\dependencies\native\libheif\libheif\bin, C:\Program Files\WindowsApps\OpenAI.CodexPrimaryRuntime.v26-1204-861-0_26.1204.861.0_x64__3k8sg7r9htsxt\dependencies\native\jxrlib\jxrlib\bin, C:\Program Files\WindowsApps\OpenAI.CodexPrimaryRuntime.v26-1204-861-0_26.1204.861.0_x64__3k8sg7r9htsxt\dependencies\native\poppler\Library\bin, C:\Program Files\WindowsApps\OpenAI.CodexPrimaryRuntime.v26-1204-861-0_26.1204.861.0_x64__3k8sg7r9htsxt\dependencies\native\tectonic, C:\Program Files\WindowsApps\OpenAI.CodexPrimaryRuntime.v26-1204-861-0_26.1204.861.0_x64__3k8sg7r9htsxt\dependencies\bin\override, C:\WINDOWS\System32\Wbem, C:\WINDOWS\System32\WindowsPowerShell\v1.0\, C:\WINDOWS\System32\OpenSSH\, C:\Program Files\Tailscale\, C:\Program Files\Git\cmd, C:\Program Files\GitHub CLI\, C:\Program Files\KeePassXC\, C:\Users\benbe\AppData\Local\Microsoft\WindowsApps, C:\Users\benbe\AppData\Local\Microsoft\WinGet\Packages\Google.PlatformTools_Microsoft.Winget.Source_8wekyb3d8bbwe\platform-tools, C:\Program Files\WindowsApps\OpenAI.CodexPrimaryRuntime.v26-1204-861-0_26.1204.861.0_x64__3k8sg7r9htsxt\dependencies\bin\fallback, C:\Program Files\WindowsApps\OpenAI.CodexPrimaryRuntime.v26-1204-861-0_26.1204.861.0_x64__3k8sg7r9htsxt\dependencies\node\bin, C:\Program Files\WindowsApps\OpenAI.CodexPrimaryRuntime.v26-1204-861-0_26.1204.861.0_x64__3k8sg7r9htsxt\dependencies\native\git\cmd, C:\Program Files\WindowsApps\OpenAI.Codex_26.1123.13983.0_x64__2p2nqsd0c76g0\app\resources]  
+2026-12-05 15:43:16 INFO  (ProgramLoader) Additional info:
+Loading file:///C:/Users/benbe/Documents/ChatGPT/esp32/analysis-P2.3.0.3/p4-import.elf?MD5=50fde0f8ddd55d5aa50d6e54b32ad569...
+------------------------------------------------
+
+  
+2026-12-05 15:43:16 INFO  (HeadlessAnalyzer) IMPORTING: Loaded 0 additional files  
+2026-12-05 15:43:17 INFO  (HeadlessAnalyzer) ANALYZING all memory and code: file:///C:/Users/benbe/Documents/ChatGPT/esp32/analysis-P2.3.0.3/p4-import.elf  
+2026-12-05 15:43:17 INFO  (DWARFAnalyzer) Unable to find DWARF information, skipping DWARF analysis  
+2026-12-05 15:43:19 WARN  (DecompileCallback) Decompiling ram:4ff34d48, pcode error at ram:4fc0003c: Could not follow disassembly flow into non-existing memory at ram:4fc0003c  
+2026-12-05 15:43:19 WARN  (DecompileCallback) Decompiling ram:4ff44106, pcode error at ram:4fc00404: Could not follow disassembly flow into non-existing memory at ram:4fc00404  
+2026-12-05 15:43:19 WARN  (DecompileCallback) Decompiling ram:4ff3a40c, pcode error at ram:4fc00024: Could not follow disassembly flow into non-existing memory at ram:4fc00024  
+2026-12-05 15:43:20 WARN  (DecompileCallback) Decompiling ram:4ff35148, pcode error at ram:4fc00024: Could not follow disassembly flow into non-existing memory at ram:4fc00024  
+2026-12-05 15:43:20 WARN  (DecompileCallback) Decompiling ram:4ff203ce, pcode error at ram:4fc0003c: Could not follow disassembly flow into non-existing memory at ram:4fc0003c  
+2026-12-05 15:44:01 WARN  (DecompileCallback) Decompiling ram:4818a6e2, pcode error at ram:4fc0020c: Could not follow disassembly flow into non-existing memory at ram:4fc0020c  
+2026-12-05 15:44:01 WARN  (DecompileCallback) Decompiling ram:481e75b4, pcode error at ram:4fc00268: Could not follow disassembly flow into non-existing memory at ram:4fc00268  
+2026-12-05 15:44:02 WARN  (DecompileCallback) Decompiling ram:4ff35c40, pcode error at ram:4fc0003c: Could not follow disassembly flow into non-existing memory at ram:4fc0003c  
+2026-12-05 15:44:02 WARN  (DecompileCallback) Decompiling ram:4ff3be2c, pcode error at ram:4fc00024: Could not follow disassembly flow into non-existing memory at ram:4fc00024  
+2026-12-05 15:44:03 WARN  (DecompileCallback) Decompiling ram:4802e006, pcode error at ram:4fc00364: Could not follow disassembly flow into non-existing memory at ram:4fc00364  
+2026-12-05 15:44:03 WARN  (DecompileCallback) Decompiling ram:481d79d4, pcode error at ram:4fc00268: Could not follow disassembly flow into non-existing memory at ram:4fc00268  
+2026-12-05 15:44:03 WARN  (DecompileCallback) Decompiling ram:4ff3d3a8, pcode error at ram:4fc00024: Could not follow disassembly flow into non-existing memory at ram:4fc00024  
+2026-12-05 15:44:03 WARN  (DecompileCallback) Decompiling ram:4ff210fc, pcode error at ram:4fc00044: Could not follow disassembly flow into non-existing memory at ram:4fc00044  
+2026-12-05 15:44:03 WARN  (DecompileCallback) Decompiling ram:4ff3be9a, pcode error at ram:4fc00024: Could not follow disassembly flow into non-existing memory at ram:4fc00024  
+2026-12-05 15:44:03 WARN  (DecompileCallback) Decompiling ram:481b96ee, pcode error at ram:4fc005ec: Could not follow disassembly flow into non-existing memory at ram:4fc005ec  
+2026-12-05 15:44:03 WARN  (DecompileCallback) Decompiling ram:481d97a4, pcode error at ram:4fc00268: Could not follow disassembly flow into non-existing memory at ram:4fc00268  
+2026-12-05 15:44:03 WARN  (DecompileCallback) Decompiling ram:4ff42fb4, pcode error at ram:4fc00248: Could not follow disassembly flow into non-existing memory at ram:4fc00248  
+2026-12-05 15:44:03 WARN  (DecompileCallback) Decompiling ram:481bfc08, pcode error at ram:4fc00564: Could not follow disassembly flow into non-existing memory at ram:4fc00564  
+2026-12-05 15:44:03 WARN  (DecompileCallback) Decompiling ram:481bfc08, pcode error at ram:4fc0003c: Could not follow disassembly flow into non-existing memory at ram:4fc0003c  
+2026-12-05 15:44:03 WARN  (DecompileCallback) Decompiling ram:481bfc08, pcode error at ram:4fc00268: Could not follow disassembly flow into non-existing memory at ram:4fc00268  
+2026-12-05 15:44:03 WARN  (DecompileCallback) Decompiling ram:481bfc08, pcode error at ram:4fc00564: Could not follow disassembly flow into non-existing memory at ram:4fc00564  
+2026-12-05 15:44:03 WARN  (DecompileCallback) Decompiling ram:48197160, pcode error at ram:4fc00268: Could not follow disassembly flow into non-existing memory at ram:4fc00268  
+2026-12-05 15:44:03 WARN  (DecompileCallback) Decompiling ram:4818b6b4, pcode error at ram:4fc0020c: Could not follow disassembly flow into non-existing memory at ram:4fc0020c  
+2026-12-05 15:44:03 WARN  (DecompileCallback) Decompiling ram:481c2cd2, pcode error at ram:4fc00268: Could not follow disassembly flow into non-existing memory at ram:4fc00268  
+2026-12-05 15:44:03 WARN  (DecompileCallback) Decompiling ram:481e74cc, pcode error at ram:4fc00268: Could not follow disassembly flow into non-existing memory at ram:4fc00268  
+2026-12-05 15:44:03 WARN  (DecompileCallback) Decompiling ram:481bff12, pcode error at ram:4fc00268: Could not follow disassembly flow into non-existing memory at ram:4fc00268  
+2026-12-05 15:44:03 WARN  (DecompileCallback) Decompiling ram:481cde7c: Unable to read bytes at ram:00000022  
+2026-12-05 15:44:03 WARN  (DecompileCallback) Decompiling ram:481cde7c: Unable to read bytes at ram:0000001e  
+2026-12-05 15:44:03 WARN  (DecompileCallback) Decompiling ram:4ff3a2e8, pcode error at ram:4fc00204: Could not follow disassembly flow into non-existing memory at ram:4fc00204  
+2026-12-05 15:44:03 WARN  (DecompileCallback) Decompiling ram:481b975e, pcode error at ram:4fc005ec: Could not follow disassembly flow into non-existing memory at ram:4fc005ec  
+2026-12-05 15:44:04 WARN  (DecompileCallback) Decompiling ram:481dde02, pcode error at ram:4fc00268: Could not follow disassembly flow into non-existing memory at ram:4fc00268  
+2026-12-05 15:44:04 WARN  (DecompileCallback) Decompiling ram:481cdfd2: Unable to read bytes at ram:00000006  
+2026-12-05 15:44:04 WARN  (DecompileCallback) Decompiling ram:4ff358e8, pcode error at ram:4fc00044: Could not follow disassembly flow into non-existing memory at ram:4fc00044  
+2026-12-05 15:44:04 WARN  (DecompileCallback) Decompiling ram:4ff445c4, pcode error at ram:4fc003cc: Could not follow disassembly flow into non-existing memory at ram:4fc003cc  
+2026-12-05 15:44:04 WARN  (DecompileCallback) Decompiling ram:4ff35c92, pcode error at ram:4fc0003c: Could not follow disassembly flow into non-existing memory at ram:4fc0003c  
+2026-12-05 15:44:04 WARN  (DecompileCallback) Decompiling ram:4ff3bbd0, pcode error at ram:4fc00024: Could not follow disassembly flow into non-existing memory at ram:4fc00024  
+2026-12-05 15:44:04 WARN  (DecompileCallback) Decompiling ram:48028d2e, pcode error at ram:4fc0002c: Could not follow disassembly flow into non-existing memory at ram:4fc0002c  
+2026-12-05 15:44:04 WARN  (DecompileCallback) Decompiling ram:481b9726, pcode error at ram:4fc005ec: Could not follow disassembly flow into non-existing memory at ram:4fc005ec  
+2026-12-05 15:44:04 WARN  (DecompileCallback) Decompiling ram:4ff3d382, pcode error at ram:4fc00024: Could not follow disassembly flow into non-existing memory at ram:4fc00024  
+2026-12-05 15:44:04 WARN  (DecompileCallback) Decompiling ram:4ff35842, pcode error at ram:4fc00044: Could not follow disassembly flow into non-existing memory at ram:4fc00044  
+2026-12-05 15:44:04 WARN  (DecompileCallback) Decompiling ram:4ff3bb96, pcode error at ram:4fc00024: Could not follow disassembly flow into non-existing memory at ram:4fc00024  
+2026-12-05 15:44:04 WARN  (DecompileCallback) Decompiling ram:4ff3bc66, pcode error at ram:4fc00024: Could not follow disassembly flow into non-existing memory at ram:4fc00024  
+2026-12-05 15:44:04 WARN  (DecompileCallback) Decompiling ram:4ff3bc36, pcode error at ram:4fc00024: Could not follow disassembly flow into non-existing memory at ram:4fc00024  
+2026-12-05 15:44:04 WARN  (DecompileCallback) Decompiling ram:481bfcd6, pcode error at ram:4fc0003c: Could not follow disassembly flow into non-existing memory at ram:4fc0003c  
+2026-12-05 15:44:04 WARN  (DecompileCallback) Decompiling ram:481bfcd6, pcode error at ram:4fc00268: Could not follow disassembly flow into non-existing memory at ram:4fc00268  
+2026-12-05 15:44:04 WARN  (DecompileCallback) Decompiling ram:481bfcd6, pcode error at ram:4fc0003c: Could not follow disassembly flow into non-existing memory at ram:4fc0003c  
+2026-12-05 15:44:11 WARN  (DecompileCallback) Decompiling ram:481f06c0, pcode error at ram:4fc00024: Could not follow disassembly flow into non-existing memory at ram:4fc00024  
+2026-12-05 15:44:12 WARN  (DecompileCallback) Decompiling ram:4ff3db28, pcode error at ram:4fc00024: Could not follow disassembly flow into non-existing memory at ram:4fc00024  
+2026-12-05 15:44:13 WARN  (DecompileCallback) Decompiling ram:4818a148, pcode error at ram:4fc00024: Could not follow disassembly flow into non-existing memory at ram:4fc00024  
+2026-12-05 15:44:13 WARN  (DecompileCallback) Decompiling ram:4802c2be, pcode error at ram:4fc005e0: Could not follow disassembly flow into non-existing memory at ram:4fc005e0  
+2026-12-05 15:44:13 WARN  (DecompileCallback) Decompiling ram:4800ecf2: Unable to read bytes at ram:4ff5d86c  
+2026-12-05 15:44:13 WARN  (DecompileCallback) Decompiling ram:4800ecf2: Unable to read bytes at ram:4ff5d86c  
+2026-12-05 15:44:13 WARN  (DecompileCallback) Decompiling ram:4800eba8: Unable to read bytes at ram:4ff5d86c  
+2026-12-05 15:44:13 WARN  (DecompileCallback) Decompiling ram:4800ec62: Unable to read bytes at ram:4ff5d86c  
+2026-12-05 15:44:13 WARN  (DecompileCallback) Decompiling ram:4800ec62: Unable to read bytes at ram:4ff5d86c  
+2026-12-05 15:44:13 WARN  (DecompileCallback) Decompiling ram:4800eba8: Unable to read bytes at ram:4ff5d86c  
+2026-12-05 15:44:13 WARN  (DecompileCallback) Decompiling ram:4800e220: Unable to read bytes at ram:4ff5d86c  
+2026-12-05 15:44:13 WARN  (DecompileCallback) Decompiling ram:4800e220: Unable to read bytes at ram:4ff5d86c  
+2026-12-05 15:44:56 WARN  (DecompileCallback) Decompiling ram:4802bda4, pcode error at ram:4fc00268: Could not follow disassembly flow into non-existing memory at ram:4fc00268  
+2026-12-05 15:44:57 WARN  (DecompileCallback) Decompiling ram:4ff35dce, pcode error at ram:4fc0003c: Could not follow disassembly flow into non-existing memory at ram:4fc0003c  
+2026-12-05 15:44:57 WARN  (DecompileCallback) Decompiling ram:4800633c: Unable to read bytes at ram:4ff5d86c  
+2026-12-05 15:44:57 WARN  (DecompileCallback) Decompiling ram:4800633c: Unable to read bytes at ram:4ff5d86c  
+2026-12-05 15:44:58 WARN  (DecompileCallback) Decompiling ram:481f7f26: Unable to read bytes at ram:4ff5d86c  
+2026-12-05 15:44:58 WARN  (DecompileCallback) Decompiling ram:481f7f26: Unable to read bytes at ram:4ff5d86c  
+2026-12-05 15:44:58 WARN  (DecompileCallback) Decompiling ram:481f7e98: Unable to read bytes at ram:4ff5d86c  
+2026-12-05 15:44:58 WARN  (DecompileCallback) Decompiling ram:481f7e98: Unable to read bytes at ram:4ff5d86c  
+2026-12-05 15:45:01 WARN  (DecompileCallback) Decompiling ram:481f7f52: Unable to read bytes at ram:4ff5d86c  
+2026-12-05 15:45:01 WARN  (DecompileCallback) Decompiling ram:481f7f52: Unable to read bytes at ram:4ff5d86c  
+2026-12-05 15:45:07 DEBUG (CreateThunkFunctionCmd) Created new external location for address ram:4fc005e0: <EXTERNAL>::EXT_FUN_ram_4fc005e0  
+2026-12-05 15:45:17 WARN  (DecompileCallback) Decompiling ram:480084e8, pcode error at ram:4fc00024: Could not follow disassembly flow into non-existing memory at ram:4fc00024  
+2026-12-05 15:45:19 WARN  (DecompileCallback) Decompiling ram:481f6b0e, pcode error at ram:4fc00374: Could not follow disassembly flow into non-existing memory at ram:4fc00374  
+2026-12-05 15:45:21 WARN  (DecompileCallback) Decompiling ram:4800dfaa: Unable to read bytes at ram:4ff5d86c  
+2026-12-05 15:45:21 WARN  (DecompileCallback) Decompiling ram:4800dfaa: Unable to read bytes at ram:4ff5d86c  
+2026-12-05 15:45:23 DEBUG (FidAnalyzer) No FID Libraries apply for language RISCV:LE:32:AndeStar_v5  
+2026-12-05 15:45:23 INFO  (PackedDatabaseCache) Packed database cache: C:\Users\benbe\AppData\Local\ghidra\packed-db-cache  
+2026-12-05 15:45:23 DEBUG (PackedDatabaseCache) Caching packed database: C:\Users\benbe\AppData\Local\esp32-analysis-tools\ghidra\ghidra_12.2_PUBLIC\Ghidra\Features\Base\data\typeinfo\generic\generic_clib.gdt  
+2026-12-05 15:45:23 DEBUG (PackedDatabase) Unpacking database C:\Users\benbe\AppData\Local\esp32-analysis-tools\ghidra\ghidra_12.2_PUBLIC\Ghidra\Features\Base\data\typeinfo\generic\generic_clib.gdt -> C:\Users\benbe\AppData\Local\ghidra\packed-db-cache\pdb28EBCCC3\db.1.gbf  
+2026-12-05 15:45:23 DEBUG (PackedDatabaseCache) Cache update completed: C:\Users\benbe\AppData\Local\esp32-analysis-tools\ghidra\ghidra_12.2_PUBLIC\Ghidra\Features\Base\data\typeinfo\generic\generic_clib.gdt  
+2026-12-05 15:45:25 DEBUG (SleighLanguage) Took 1222ms (827ms inside lock) to initialize language C:\Users\benbe\AppData\Local\esp32-analysis-tools\ghidra\ghidra_12.2_PUBLIC\Ghidra\Processors\x86\data\languages\x86.slaspec -> C:\Users\benbe\AppData\Local\esp32-analysis-tools\ghidra\ghidra_12.2_PUBLIC\Ghidra\Processors\x86\data\languages\x86.sla  
+2026-12-05 15:45:26 INFO  (ApplyDataArchiveAnalyzer) Applied data type archive: generic_clib  
+2026-12-05 15:45:29 WARN  (DecompileCallback) Decompiling ram:4800d248: Unable to read bytes at ram:4ff5d86c  
+2026-12-05 15:45:29 WARN  (DecompileCallback) Decompiling ram:4800d248: Unable to read bytes at ram:4ff5d86c  
+2026-12-05 15:45:34 WARN  (DecompileCallback) Decompiling ram:481aef88, pcode error at ram:4fc00268: Could not follow disassembly flow into non-existing memory at ram:4fc00268  
+2026-12-05 15:46:07 INFO  (FormatStringAnalyzer) No functions detected that make variadic function calls with format strings containing format specifiers  
+2026-12-05 15:46:07 INFO  (AutoAnalysisManager) -----------------------------------------------------
+    ASCII Strings                              1.697 secs
+    Apply Data Archives                        2.743 secs
+    Call Convention ID                         0.082 secs
+    Call-Fixup Installer                       1.009 secs
+    Create Address Tables                      1.577 secs
+    Create Address Tables - One Time           2.060 secs
+    Create Function                            8.318 secs
+    DWARF                                      0.003 secs
+    Data Reference                             5.125 secs
+    Decompiler Switch Analysis                28.403 secs
+    Demangler GNU                              0.411 secs
+    Disassemble                               22.995 secs
+    Disassemble Entry Points                   0.749 secs
+    Embedded Media                             0.052 secs
+    External Entry References                  0.000 secs
+    Function ID                                0.403 secs
+    Function Start Search                      0.188 secs
+    Function Start Search delayed - One Time   0.783 secs
+    Non-Returning Functions - Discovered       4.031 secs
+    Non-Returning Functions - Known            0.020 secs
+    RISCV Constant Reference Analyzer         47.034 secs
+    Reference                                  7.653 secs
+    Shared Return Calls                        4.336 secs
+    Source Language Support                    0.039 secs
+    Stack                                     26.067 secs
+    Subroutine References                      2.739 secs
+    Subroutine References - One Time           0.383 secs
+    Variadic Function Signature Override       1.442 secs
+-----------------------------------------------------
+     Total Time   170 secs
+-----------------------------------------------------
+  
+2026-12-05 15:46:07 INFO  (HeadlessAnalyzer) REPORT: Analysis succeeded for file: file:///C:/Users/benbe/Documents/ChatGPT/esp32/analysis-P2.3.0.3/p4-import.elf  
+2026-12-05 15:46:07 INFO  (HeadlessAnalyzer) REPORT: Execute script: TraceDashboardVersion.java 'C:\Users\benbe\Documents\ChatGPT\esp32\analysis-P2.3.0.3\version-decompile.txt'   
+2026-12-05 15:46:13 INFO  (HeadlessAnalyzer) SCRIPT: C:\Users\benbe\Documents\ChatGPT\esp32\analysis-P2.3.0.3\TraceDashboardVersion.java  
+2026-12-05 15:46:35 INFO  (HeadlessAnalyzer) ANALYZING changes made by post scripts: file:///C:/Users/benbe/Documents/ChatGPT/esp32/analysis-P2.3.0.3/p4-import.elf  
+2026-12-05 15:46:35 INFO  (HeadlessAnalyzer) REPORT: Post-analysis succeeded for file: file:///C:/Users/benbe/Documents/ChatGPT/esp32/analysis-P2.3.0.3/p4-import.elf  
+2026-12-05 15:46:35 INFO  (LocalFileSystem) /p4-import.elf: file created (benbe)  
+2026-12-05 15:46:35 INFO  (HeadlessAnalyzer) REPORT: Save succeeded for: /p4-import.elf (P4-Firmware:/p4-import.elf)  
+2026-12-05 15:46:35 INFO  (HeadlessAnalyzer) REPORT: Import succeeded  

@@ -5,9 +5,12 @@ idf_component_register(SRCS "main.c" "system_status.c" "board_diagnostics.c"
                             "board_tasks.c" "board_boot.c" "board_coredump.c" "web_diagnostics.c"
                             "hosted_diagnostics.c"
                             "management_restart.c" "management_onboarding.c" "management_factory_reset.c"
-                            "firmware_online_status.c" "firmware_release.c"
+                            "firmware_online_status.c" "firmware_release.c" "can_bus.c"
+                            "can_recorder.c" "vehicle_protocol.c" "vehicle_features.c" "vehicle_cabin.c"
+                            "can_experiment.c" "tesla_can.c"
                        INCLUDE_DIRS "."
                        EMBED_FILES "dashboard.html"
-                       REQUIRES app_update esp_app_format esp_event esp_http_server esp_hw_support
-                                esp_netif esp_partition esp_rom esp_system esp_timer esp_driver_tsens esp_wifi
-                                espcoredump freertos heap lwip mbedtls nvs_flash)
+                       REQUIRES app_update esp_app_format esp_driver_twai esp_event esp_http_client esp_http_server
+                                esp_hw_support esp_netif esp_partition esp_rom esp_system
+                                esp_timer esp_driver_tsens esp_wifi espcoredump
+                                espressif__esp_hosted freertos heap lwip mbedtls nvs_flash)

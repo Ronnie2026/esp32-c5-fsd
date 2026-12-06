@@ -1,0 +1,229 @@
+# ESP32-P4 固件重建交接
+
+## 从这里继续
+
+每完成一个模块，验证后立即更新本交接。记录改动、镜像路径和哈希、已验证与待验证事项，以及下一步入口。若额度即将用尽，先记录当前工作区状态和仍在运行的任务，再开始下一步。
+
+最近完成的是 **0.47.1 安全审计与 Listen-Only 自动探测加固**。此前已从空目录验证 0.32.0 能离线构建，结果见 [ESP32-P4 离线空目录构建](#esp32-p4-离线空目录构建)。
+
+目标是把 P2.3.0.3 的已确认功能逐个重建成可维护的 ESP-IDF 工程，按功能组产出可校验的 ESP32-P4 镜像。当前本地构建基线为 **0.47.1**。完整原固件功能及板上等效性仍待验证。
+
+- 工作目录为 `C:\Users\benbe\Documents\ChatGPT\esp32`。源码在 `firmware-rebuild\main`，从 `main.c`、`dashboard.html` 和 [README](README.md) 开始。
+- Ghidra 项目为 `analysis-P2.3.0.3\P4-Firmware-RV32.gpr`，程序名为 `p4-import.elf`。目录中还有七个原始段、提取的网页及版本路由的反编译和指令追踪记录。
+- 原始素材在 `研究对象`，包含 3,037,328 字节的 OTA 和 16,777,216 字节的 LineFlash。保留原件，重建产物归档在工程的 `artifacts`。
+- 本地工作目录仍使用原有的 `master` 工作区。已从 GitHub 读回并校验 0.40.0 的公开源码提交 `5e00ebbe4446e700af98e9dab214c2fbc473f42c`。后续可从该分支检出 `firmware-rebuild`，本地的原始研究素材和二进制归档仍在当前工作区。[GitHub 源码分支](https://github.com/Ronnie2026/esp32-c5-fsd/tree/codex/esp32-p4-rebuild/firmware-rebuild)
+
+## 已通过的基线
+
+| 项目 | 0.40.0 的结果 |
+| --- | --- |
+| [应用镜像](artifacts/0.40.0/firmware.bin) | SHA-256 `56CACCD96EDAC7850EACDD0ED563441FCA3386DB7C90BA6BF683BFFC64524EE4` |
+| [合并镜像](artifacts/0.40.0/firmware.factory.bin) | SHA-256 `F350722B879C502E94D068C727A1729CFC8EDA38E2E88B5607BFFBFDF8FD9097` |
+| [镜像校验](artifacts/0.40.0/image-info.txt) | 芯片 ID 18、ESP32-P4 rev 3.1、应用构建版本 0.40.0，镜像校验和及内部哈希有效 |
+| 合并布局 | 引导程序 `0x2000`，原版分区表 `0x8000`，初始 OTA 元数据 `0xe000`，应用 `0x10000` |
+| Wi-Fi 配网存储状态 | 本机 C 模拟和 Chromium 测试通过。镜像内网页与源码一致 |
+
+已有模块包括管理热点、C5 的 ESP-Hosted SDIO 通信配置、Wi-Fi 配网和自动重连、系统诊断、CPU 采样、任务快照、RTC 复位历史和本地 OTA。当前网页提供版本查询、诊断、Wi-Fi 配网、管理热点改密和本地 OTA。设备尚未刷入重建镜像。实际 P4/C5 通信、RTC 保留及 OTA 分区切换仍需上板验证。
+
+## 如何重编
+
+使用 ESP-IDF 6.1.1、ESP-Hosted 3.0.10 和原生 Ninja。干净的 ESP-IDF 环境可在 `firmware-rebuild` 中运行 `idf.py set-target esp32p4` 和 `idf.py build`。Windows 上先前的 PlatformIO/SCons 构建遇到 GCC 响应文件报错，已验证的本机构建直接跑 Ninja。
+
+下面从工作目录运行，前提是本机原生 Ninja 缓存仍在。脚本默认使用 `$env:TEMP\p4-idf-rebuild-041`，也可传入 `-ScratchDirectory`。如果缓存不存在，使用上一段的 ESP-IDF 构建入口重建。
+
+```powershell
+.\firmware-rebuild\tools\build-p4.ps1 -OutputDirectory .\firmware-rebuild\artifacts\new-build
+```
+
+已有缓存的 `sdkconfig.p4` 优先于默认配置。若改动 Kconfig，实际构建配置也需要随之更新。脚本会核对关键配置、版本、镜像校验和、参考分区表、合并偏移和网页内容，然后将产物写入新目录。
+
+## 此前的分析停点
+
+以 **0.32.0** 为基线时，已定位原版在线清单的 HTTPS 入口。Ghidra 的 `0x48098d8e` 检查服务地址使用 `https://`，并拒绝带路径、查询、片段或用户信息的来源。清单接收函数 `0x480b626c` 使用的 `0x481c3944` 可由内部日志确认是 `esp_http_client_init`。实际配置的信任根和独立清单签名仍待确认。
+
+续做时先打开 `$env:TEMP\p4-runtime-status-trace\manifest-trust.txt` 或在现有 Ghidra 项目中跳到上述地址，继续比对清单请求交给 HTTP 客户端的证书配置与授权决策。
+
+## 最新模块交接
+
+### 0.47.1 安全审计与 Listen-Only 自动探测加固
+
+- **全面核查结果**：
+  - 路由核查：`route-inventory.tsv` 64 条路径已覆盖 63 条（仅余 `/coredump.bin` 原始二进制下载，已有 `/coredump/info` 摘要接口）。
+  - 引脚表核查：`CAN_PIN_LAYOUTS` 与 `.rodata` `0x48296b30` 完全一致；`stored_layout` (`0=A, 1=B, 2=Auto, 3=C`) 与 `active_layout` (`0=A, 1=B, 2=C`) 映射与 `0x48046bd2` 一致。
+  - **关键安全修复（`can_bus.c`）**：由于 Layout A (`TX=2, RX=3`) 与 Layout B (`TX=3, RX=2`) 在 `TWAI0` 上 TX/RX 互换，新增 `probe_auto_layout()`：在 `Auto` 默认模式下先以 **Listen-Only** 逐一探测 Layout A/B/C（各 250 ms），仅当收到有效 CAN 帧时才切换 `normal`；未检测到总线流量时回退 Layout A 并保持 **Listen-Only**（不发 ACK、不驱动 TX、`can_bus_transmit` 返回 `ESP_ERR_NOT_SUPPORTED`）。
+- **构建与归档**：已通过 `build-p4.ps1` 编译并校验 [0.47.1 归档](artifacts/0.47.1/SHA256SUMS.txt)（应用 `0x11af00` 字节，合并镜像 `0x12af00` 字节）。
+
+### 0.47.0 特斯拉 CAN 核心帧解码器
+
+- **Ghidra 核心反编译结论（`0x4815d8ba` `can_rt`、`0x4ff25412` `fsd_p1`、`0x4815910c` 帧解码器）**：
+  - 确认 3 路总线分工：`TWAI0`（底盘/车辆总线：`0x118` 档位、`0x399` DAS 状态、`0x3F5` 灯光）、`TWAI1`（Party/ADAS 总线：`0x31A`、`0x3FD`、`0x273`、`0x3C2`）、`TWAI2`（扩展总线：`0x3FD`、`0x286`）。
+  - 还原 `0x118` (`DI_systemStatus`) 档位解码规则（`byte[2] >> 5` 限幅 `0..5`，对应 P/R/N/D）。
+- **多路 RX Tap 与实时解码（`can_bus.c`、`tesla_can.c`、`tesla_can.h`、`main.c`）**：
+  - 将 `can_bus.c` 的 RX Tap 升级为最多 4 路并发订阅（`can_recorder` 与 `tesla_can` 同时工作）。
+  - 新增 `tesla_can.c` 实时解析上述核心 CAN ID 并暴露 `GET /api/can/telemetry`。
+- **构建与归档**：已通过 `build-p4.ps1` 编译并校验 [0.47.0 归档](artifacts/0.47.0/SHA256SUMS.txt)（应用 `0x11ad30` 字节，合并镜像 `0x12ad30` 字节）。
+
+### 0.46.0 双核 `can_rt` 实时发送队列、CAN 实验工具与在线探测
+
+- **双核 `can_rt` 实时发送（`can_bus.c`、`can_bus.h`）**：
+  - 在 Core 1 创建高优先级 `can_rt` 任务与 32 帧发送队列 `rt_tx_queue`，提供 `can_bus_transmit(bus, id, ide, data, dlc, timeout_ms)` 封装 `twai_node_transmit`，与 Core 0 的网络/Web/`can_bg` 隔离。
+- **CAN 实验与在线探测（`can_experiment.c`、`can_experiment.h`、`main.c`）**：
+  - 在 NVS `p4_exp/presets_v1` 持久化最多 8 组实验帧预设，实现 `GET /api/can-experiment/status`、`GET/POST/DELETE /api/can-experiment/presets`、`POST /api/can-experiment/listen`、`/listen/stop`、`/source/confirm`、`/validate`、`/start`、`/stop`。
+  - 补全 `GET /online/connectivity_check.txt` 与 `GET /online/status.html`（`max_uri_handlers` 扩至 96）。
+- **构建与归档**：已通过 `build-p4.ps1` 编译并校验 [0.46.0 归档](artifacts/0.46.0/SHA256SUMS.txt)（应用 `0x11a6d0` 字节，合并镜像 `0x12a6d0` 字节）。
+
+### 0.45.0 车身/座舱外设、驾驶员配置与网关模块
+
+- **座舱与网关模块（`vehicle_cabin.c`、`vehicle_cabin.h`、`main.c`）**：
+  - 对照 Ghidra 反编译结果（`0x4814157a`、`0x4813e494`、`0x4814aec8`、`0x4813d894`、`0x4813c380`、`0x4813ce32`、`0x481672f6`、`0x4809c90e`、`0x4814e8a0`、`0x4813b5ba`），在 NVS `p4_cabin/cfg_v1` 与 `p4_vin/broadcast1` 持久化座舱外设与网关配置。
+  - 注册并实现 12 个接口（`max_uri_handlers` 扩至 80）：
+    - `GET/POST /ambient_config`、`GET/POST /api/seat/scenes`、`POST /seat_action`
+    - `GET/POST /api/voice/config`、`GET/POST /config/ble_obstacle`、`GET/POST /config/uss_radar`
+    - `GET /driver_profiles`、`GET/POST /api/vin-broadcast`
+    - `GET /gateway/status`、`GET/POST /gateway/config`
+    - `GET /config`、`POST /save`
+- **构建与归档**：已通过 `build-p4.ps1` 编译并校验 [0.45.0 归档](artifacts/0.45.0/SHA256SUMS.txt)（应用 `0x119150` 字节，合并镜像 `0x129150` 字节）。
+
+### 0.44.0 车辆控制与辅助功能配置
+
+- **车辆功能模块（`vehicle_features.c`、`vehicle_features.h`、`main.c`）**：
+  - 对照 Ghidra 反编译结果（`0x4816812e`、`0x4816c4a2`、`0x480d7174`、`0x4813a79c`、`0x48148bcc`、`0x48148364`、`0x4813f878`、`0x4814b73a`、`0x480879a0`、`0x4816bc54`、`0x4816b536`），在 NVS `p4_features/cfg_v1` 持久化车辆功能配置与修订号校验。
+  - 注册并实现 11 个接口（`max_uri_handlers` 扩至 64）：
+    - `GET/POST /api/assist-mode/config`、`GET/POST /api/v14-activation-mode/config`
+    - `GET/POST /fsd_activation/config`、`POST /fsd_auto_start/master`
+    - `GET /speed_target/config`、`POST /speed_target/save`
+    - `GET/POST /rear_fog/config`、`POST /rear_fog/runtime`
+    - `GET /torque_nag/status`
+    - `GET /ap_features/config`、`POST /ap_features/save`
+- **构建与归档**：已通过 `build-p4.ps1` 编译并校验 [0.44.0 归档](artifacts/0.44.0/SHA256SUMS.txt)（应用 `0x116de0` 字节，合并镜像 `0x126de0` 字节）。
+
+### 0.43.0 PSRAM CAN 帧录制器与车辆协议配置
+
+- **PSRAM CAN 帧录制器（`can_recorder.c`、`can_recorder.h`、`can_bus.c`）**：
+  - 在 `can_bus.c` 中新增 ISR RX Tap 回调 `can_bus_register_rx_tap()`。
+  - `can_recorder.c` 在 PSRAM 分配 `16,384` 帧环形缓冲区（384 KB），支持总线掩码与定时自动停止，实现 `GET /rec_status`、`POST /rec_start`、`POST /rec_stop`、`POST /rec_clear` 以及分块流式 CSV 导出 `GET /rec_download`。
+- **车辆协议配置（`vehicle_protocol.c`、`vehicle_protocol.h`）**：
+  - 对照 `0x48149ea8` 与 `.rodata` 参数表 `0x48258d88`，在 NVS `p4_proto/config_v1` 持久化 `revision`、`automatic`、`hardware`、`fsd`、`activation`、`gear`、`turn`、`lighting`、`activationCount`、`architecture`，实现 `GET/POST /api/vehicle-protocol/config`。
+- **构建与归档**：已通过 `build-p4.ps1` 编译并校验 [0.43.0 归档](artifacts/0.43.0/SHA256SUMS.txt)（应用 `0x115200` 字节，合并镜像 `0x125200` 字节）。
+
+### 0.42.0 CAN / TWAI 核心驱动与诊断接口
+
+- **TWAI 多控制器驱动（`can_bus.c`、`can_bus.h`、`main/CMakeLists.txt`、`main.c`）**：
+  - 使用 ESP-IDF 6.1.1 `esp_twai_onchip.h` (`twai_new_node_onchip`) 安装并启动 3 路 500 kbps CAN 控制器（`TWAI0`、`TWAI1`、`TWAI2`），精确复用原版 `.rodata`（`0x48296b30`）提取的 Layout A/B/C 引脚表，并通过 NVS `p4_can/layout` 持久化。
+  - 注册 ISR 回调统计各总线 `rxCount`、`txDoneCount`、`txFailedCount`、`busErrorCount`、`arbLostCount`、`busOffCount`、`recoveryCount` 与 1 秒滑动窗口热 ID（`HOT_ID_CAPACITY = 64`），`can_bg` 任务负责自动 Bus-Off 恢复与窗口快照滚动。
+  - 实现 `can_bus_quiesce()` / `can_bus_restore()` 供布局切换、OTA 与恢复出厂调用。
+- **新增 HTTP 路由（`main.c`）**：
+  - `GET/POST /can_pin_layout`、`GET /can_diag`、`GET /can_hot_ids`、`GET /status`、`GET /runtime_status`（`max_uri_handlers` 扩至 48）。
+- **构建与归档**：已通过 `build-p4.ps1` 编译并校验 [0.42.0 归档](artifacts/0.42.0/SHA256SUMS.txt)（应用 `0x113bf0` 字节，合并镜像 `0x123bf0` 字节）。
+
+### 0.41.0 在线 OTA 收尾、完整恢复出厂与 CAN 核心逆向起步
+
+- **在线 OTA 收尾（`firmware_online_status.c`、`Kconfig.projbuild`、`main.c`）**：
+  - 对照原版 `0x48094378`、`0x480990de`、`0x48037564`、`0x480b626c`、`0x480b6f4a`、`0x480e9a66`，新增 `CONFIG_P4_ONLINE_OTA_ORIGIN`、`CONFIG_P4_ONLINE_OTA_TOKEN`、`CONFIG_P4_HARDWARE_PROFILE`、`CONFIG_P4_HARDWARE_REVISION`。
+  - 实现 `POST /ota/online/check`、`POST /ota/online/madrid` 与 `POST /ota/online/install`，支持 HTTPS（`esp_crt_bundle_attach`）、清单字段与 `image_url` 校验、后台流式下载写入备用 OTA 分区、`psa/crypto.h` SHA-256 校验、设置下次启动分区并调度重启。未配置 `CONFIG_P4_ONLINE_OTA_ORIGIN` 时保持返回 `p4_manifest_unavailable` / `madrid_not_configured`。
+- **完整恢复出厂（`management_factory_reset.c`）**：
+  - 对照 `0x48175340`，启动执行 `RESET_PENDING` 时除清除 `p4_onboard` 外，同步擦除 `p4_mgmt` 命名空间（Wi-Fi 凭证、AP 密码、自动关闭与 OTA 开关），并将 `/factory-reset/status` 的 `scope` 更新为 `device_settings`。
+- **构建脚本兼容（`tools/build-p4.ps1`）**：
+  - 修正 Windows PowerShell 5.1 下内联 Python 引号剥离问题（改为标准输入传入校验脚本），并已生成通过校验的 [0.41.0 归档](artifacts/0.41.0/SHA256SUMS.txt)。
+- **CAN / TWAI 核心初步反编译**：
+  - 已反编译 `/can_pin_layout`（`0x48145b12`）、`/can_diag`（`0x4809f768`）、`/can_hot_ids`（`0x480ee4a6`）、`/runtime_status`（`0x48153a46`）、`/status`（`0x480ee2a4`）、`/api/vehicle-protocol/config`（`0x48149ea8`）及 `0x48046bd2` / `0x4814354e` / `0x48144be8`。
+  - 从 `.rodata`（`0x48296b30`）还原出 3 路 TWAI（TWAI0/1/2）在 Layout A/B/C 下的全部 TX/RX GPIO 引脚映射。
+
+### Wi-Fi 配网存储状态
+
+原版 `0x4804cb52` 返回 `configurationState` 和 `configurationGeneration`，`0x4808a1b4` 在 `B40NET/recordV1` 写入成功后更新两项。只读追踪位于 `$env:TEMP\p4-wifi-config-0400\trace.txt`。0.40.0 在 `wifi_provisioning.c` 报告配网存储状态，启动时尝试迁移重建版早期两种配置格式。沿用当前 `p4_mgmt/sta_credentials` 布局，写入代数按本次启动统计。迁移失败且仍保留旧格式时继续使用旧配置，网页区分读失败和记录无效。
+
+本机 C 模拟验证空记录、部分缺失、损坏、写入失败、迁移幂等、两种旧格式、断开及忘记。Chromium 验证存储状态显示和原 Wi-Fi 操作。测试日志位于 `$env:TEMP\p4-wifi-config-0400`，真实 NVS 及断电恢复待在板上验证。
+
+[0.40.0 归档](artifacts/0.40.0/SHA256SUMS.txt) 已通过镜像、分区表和内嵌网页验证，未接板或刷写。源码已更新到 `codex/esp32-p4-rebuild`，重新抓取后确认完整 Git tree 一致。
+
+### 上联 Wi-Fi 无线诊断
+
+原版路由回调 `0x48084f4e`、状态构造函数 `0x4804cb52` 和网页的 `loadWifiStatus` 分别见 `analysis-P2.3.0.3/wifi-status-decompile.txt` 和 `embedded-web.html.txt`。0.39.0 用 `station_uplink.c` 的事件状态和 `management_network.c` 的 C5 查询恢复实时关联 SSID、BSSID、信道、频段、RSSI、样本年龄及本次启动的尝试和断开计数。连接代数变化、两秒到期及暂时不可读的情况会让旧样本失效。网页将实际关联 SSID、信道和信号强度显示在外部网络一栏。
+
+本机 C 模拟覆盖缓存到期、关联中途变化、扫描及切换抑制、字段缺失、SSID 转义、计数与配置应用的原有行为。Chromium 验证扫描、配网、断开及新字段的显示。日志和测试在 `$env:TEMP\p4-wifi-radio-0390`。[0.39.0 归档](artifacts/0.39.0/SHA256SUMS.txt) 已通过镜像、分区表和网页校验。板上还需对照真实 C5 的 2.4 GHz 和 5 GHz 上联读取，并检查切换状态。本轮未接板或刷写。
+
+源码已同步到 `codex/esp32-p4-rebuild`。从 GitHub 重新抓取后确认提交及完整 Git tree 与待发布源码一致。
+
+### 诊断报告的浏览器指标
+
+原版网页在 `fetchStatusJson` 记录等待响应头、读取正文和解析的分段耗时，在 `snapshotWebClientMetrics` 保留最近 48 条，最后由 `captureWebTransportEvidence` 将其与设备 `/web_metrics` 放入同一报告。重建版 `main/dashboard.html` 给现有诊断 JSON 增加 `clientWebMetrics`，保留原来的 `sections` 和启动会话一致性判断。新增指标记录路径、计时和字节数，省略查询参数、POST 和响应内容。板端套接字统计继续由 `/web_metrics` 提供。
+
+Chromium 本地模拟通过 48 条历史覆盖、UTF-8 和分块字节数、JSON 解析错误、HTTP 错误、超时、POST 排除及原报告导出流程。构建日志和浏览器脚本位于 `$env:TEMP\p4-browser-metrics-0380`。[0.38.0 归档](artifacts/0.38.0/SHA256SUMS.txt) 已通过镜像、分区表及内嵌网页校验。本轮未接板或刷写。
+
+源码提交 `0a1620f1528234f17c755e114d7e027cc98d00f2` 已更新至 `codex/esp32-p4-rebuild`。重新抓取后确认远端完整 Git tree 与本地待发布源码一致。
+
+### 0.37.0 源码交付
+
+在 `Ronnie2026/esp32-c5-fsd` 建立了 `codex/esp32-p4-rebuild` 分支，保留 `main` 上已有的 Ghidra 跟踪脚本。提交中的 `firmware-rebuild` 有 61 个文件，包含 C/HTML 源码、ESP-IDF 配置、依赖锁、分区 CSV 和构建工具。已从 GitHub 重新抓取分支，比较完整 Git tree 与本地待发布文件，内容一致。
+
+`build-p4.ps1` 直接核对已验证分区表的 SHA-256，因此只含源码的工作目录也能运行归档校验。使用待发布文件和本机现有 Ninja 缓存重跑成功，生成的应用、合并镜像和分区表与本地 0.37.0 归档哈希完全一致。两个原始 BIN 仍位于根目录 `研究对象`，重建镜像位于本地 `artifacts/0.37.0`。重建工程的 `.gitignore` 排除了生成物和本机配置。
+
+### 跨启动的主机链路故障记录
+
+原版 `0x4817f974` 将当前和上一故障复制到诊断响应。沿记录引用找到 `0x4ff2f038`，首次写入 RTC `0x501091e0` 对应的结构后更新待处理标记，后续故障合并计数。`0x4817f706` 启动时核对标记、版本、校验和及 ELF 哈希格式，取出记录后清除 RTC 标记。只读 Ghidra 跟踪见 `$env:TEMP\p4-hosted-retention-0370\history.txt`。
+
+重建版在 `hosted_diagnostics.c` 保留每次启动收到的首个 ESP-Hosted 传输故障，用 CRC 和写入标记识别完整记录，暖重启后读入 `memory.networkFault.hostedTransport.previous`，冷启动丢弃剩余记录。`board_diagnostics.c` 同时返回原启动会话 ID 和原 ELF 哈希，网页显示上一启动内的首次故障时刻。原版特定的 SDIO 缓冲区原因和长度仍待恢复。
+
+C 模拟通过重复故障、暖重启、冷启动、损坏校验、读取后清除、会话标识、零及 64 位时间和分块 JSON 验证。Chromium 验证上一启动记录和旧响应兼容。构建日志和测试位于 `$env:TEMP\p4-hosted-retention-0370`。[0.37.0 归档](artifacts/0.37.0/SHA256SUMS.txt) 已通过镜像和分区校验，链接结果确认 `retained_fault` 占 104 字节且位于 `.rtc_noinit`。本轮未接板或刷写，真实暖重启保留待验证。
+
+### 主机链路与网页耗时诊断
+
+原版 `/system_status` 回调 `0x480a319e` 将网络故障放在 `memory.networkFault`，将网页耗时放在 `loops.web`，证据在 `analysis-P2.3.0.3/version-decompile-rv32.txt`。0.36.0 在 `hosted_diagnostics.c` 记录 ESP-Hosted 链路事件，`board_diagnostics.c` 输出 `memory.networkFault.hostedTransport`、`loops.web` 和快照时间，`dashboard.html` 显示 P4–C5 链路、故障次数及网页耗时。计数和时间以本次启动为范围，原版缓冲区故障计数与跨启动故障持久化仍待恢复。
+
+C 模拟验证注册失败、初始未知、建立、断开、重复故障、故障后恢复、64 位时间及普通和分块 JSON。Chromium 验证故障和恢复、字段缺失及数值为零时的显示。构建日志、测试和模拟 JSON 位于 `$env:TEMP\p4-hosted-diagnostics-0360`。[0.36.0 归档](artifacts/0.36.0/SHA256SUMS.txt) 已通过镜像、分区表及内嵌网页校验。本轮未接板或刷写。板上可对照实际链路事件核实故障计数及恢复，一并观察外部 Wi-Fi 状态。
+
+### 网页性能诊断
+
+原版 `/web_metrics` 回调 `0x48088658` 输出正文长度、套接字写入字节数、写调用次数、零写入、短写、完成和超时状态。Ghidra 证据在 `$env:TEMP\p4-runtime-status-trace\web.txt` 的该回调内。重建版由 `main.c` 的 HTTP 会话初始化安装发送回调，`web_diagnostics.c` 保存 24 条历史，`board_diagnostics.c` 和 `board_tasks.c` 将任务快照的分块响应接入统计。指标由诊断报告现有的 `/web_metrics` 查询带出。
+
+C 模拟覆盖普通和分块发送、短写、零写入、超时、耗时校对和滚动保留最近 24 条。构建、用例及模拟 JSON 位于 `$env:TEMP\p4-web-write-metrics-0350`。0.35.0 已通过镜像校验、分区表对照及内嵌网页校验。[0.35.0 归档](artifacts/0.35.0/SHA256SUMS.txt) 保留完整哈希。板端验证应从任务快照请求后读取 `/web_metrics` 开始，并核查正常连接和中途断开各自的记录。本轮未接板或刷写。
+
+### 崩溃转储摘要
+
+原版 `GET /coredump/info` 的回调 `0x480d39f0` 分别输出镜像校验和摘要结果，可在 `$env:TEMP\p4-coredump-trace\trace.txt` 搜索 `summaryAvailable`、`summaryResult`、`crashedTask`、`crashedAppElfSha256Prefix`。重建版在 `main/board_coredump.c` 使用 ESP-IDF 摘要接口，响应只包含用于识别崩溃固件的 ELF 哈希前缀和经过 JSON 转义的任务名。`main/dashboard.html` 分别展示镜像和摘要状态。`panicReason` 的原版来源仍待核实。
+
+本机 11 项 C 模拟通过，覆盖转储不存在、偏移或大小异常、校验或读取失败、摘要为空、哈希前缀非法、摘要读取失败和有效摘要。Chromium 验证按需查询、有效与不可用摘要及旧状态。构建日志与模拟脚本位于 `$env:TEMP\p4-crash-summary-0340`。真实板卡写入的转储仍待验证。
+
+0.34.0 已通过 ESP32-P4 构建、镜像校验、分区表对照及网页逐字节核对。镜像与校验记录见 [0.34.0 归档](artifacts/0.34.0/SHA256SUMS.txt)。未接板或刷写。
+
+### 管理热点自动关闭
+
+证据链从原版 `embedded-web.html.txt` 的 `setWifiApAutoOff` 到路由回调 `0x4813a3d6`，再从期限变量 `0x4ff602e4` 追到 `0x48179a78`。原版设置 300 秒空闲窗口，检测上联与热点客户端，操作失败后延迟 5 秒重试。Ghidra 输出 `trace.txt` 和 `timer.txt` 在 `$env:TEMP\p4-ap-auto-off-4f2cd4f1ee6449fbb4af4eb4ae3d9ef4`，项目以只读方式打开。
+
+0.33.0 在 `main.c` 注册 `POST /wifi/ap-auto-off`，`management_network.c` 处理同源设置、NVS `p4_mgmt/ap_auto_off`、空闲计时和模式切换，`dashboard.html` 提供开关和倒计时。旧配置默认关闭。网页仅通过管理热点访问，自动关闭期间上联接口不提供管理入口。上联丢失后的 P4/C5 射频切换和 DHCP 恢复须用板卡验证。
+
+本机 C 模拟验证了设置提交、非法输入、写入失败、倒计时、客户端加入、上联变化及切换失败重试。Chromium 使用本地模拟接口验证了请求字段、保存失败后还原开关、开启、关闭和倒计时显示。上述临时目录包含 C 和浏览器用例与日志。打包脚本在复制内容已变的输入后更新时间戳，避免 Ninja 继续复用时间较新的旧产物。启动配置已为 26 条 HTTP 注册预留 26 个位置。
+
+最终编译与打包通过，产物和完整哈希在 [0.33.0 归档](artifacts/0.33.0/SHA256SUMS.txt)，分区表与 0.32.0 一致。已验证最新源码的应用和合并镜像。未连接板卡、刷写设备或推送 GitHub。
+
+### ESP32-P4 离线空目录构建
+
+本轮使用本机 ESP-IDF 6.1.1、原生 Ninja 和已缓存的 ESP-Hosted 3.0.10。在 `$env:TEMP\p4-offline-clean-d2292d7fb77849078546037ce6872e5c` 内复制工程输入和本地组件，从空目录生成 `sdkconfig` 并编译。工作区源码和 `artifacts/0.32.0` 归档未改动。
+
+离线配置需设置 `IDF_COMPONENT_MANAGER=0` 和 `PIP_NO_INDEX=1`，并通过 `EXTRA_COMPONENT_DIRS` 指向隔离目录内的 ESP-Hosted 组件。关闭组件管理器后，应用初次编译因找不到 `esp_hosted.h` 停止。隔离目录中的 `offline-component-link.cmake` 通过 `CMAKE_PROJECT_p4_status_rebuild_INCLUDE` 加载，在 CMake 完成目标创建后把应用目标链接到本地 ESP-Hosted 组件。重新配置已通过，构建日志位于 `build.log`，配置日志位于 `configure-with-local-link.log`。
+
+复现时将 `CMakeLists.txt`、`sdkconfig.defaults`、`partitions.csv`、`dependencies.lock` 和 `main` 复制到隔离的 `src`。组件来自上一轮缓存中的 `managed_components\espressif__esp_hosted`，放在 `src\local_components` 下。配置使用 `-G Ninja`、`-DIDF_TARGET=esp32p4`、`-DCMAKE_MAKE_PROGRAM=<Ninja>`、`-DPYTHON=<ESP-IDF Python>`、`-DPYTHON_DEPS_CHECKED=1` 和上述两个组件参数。将本机 ESP-IDF、RISC-V 工具链、CMake 和 Ninja 加入构建环境，再运行 `ninja -C <隔离构建目录> -j 8`。本次验证还通过本地拒绝连接的代理禁用了依赖下载入口。
+
+Ninja 完成 1,217 个步骤并正常退出。应用 `build\p4_status_rebuild.bin` 为 ESP32-P4、最低芯片版本 v3.1、固件 0.32.0。校验和、镜像内部哈希及应用分区容量检查均通过。已逐字节核对合并镜像中的四段及 `0xFF` 填充，应用内嵌的 `dashboard.html` 与源码一致。未连接设备或刷写，本轮只验证本地构建。
+
+| 文件 | 本轮 SHA-256 | 对照 0.32.0 归档 |
+| --- | --- | --- |
+| 应用 `build\p4_status_rebuild.bin` | `ADBD5E32D6EADFF44F0790EC0A5FAFEBBEA39AE933360FCD75FC94D9880EB3B3` | 不同 |
+| 合并 `firmware.factory.bin` | `C65B198A032B1EE24444EAB26B17EC4BFCBBE0A32CE4321096D1F21655ACD7C8` | 不同 |
+| 分区表 `build\partition_table\partition-table.bin` | `6731888B421C3946DAC16356659877021E0F46DBD1C55ABAFA17989EB7265387` | 一致 |
+
+隔离目录中的 `comparison.json` 包含两组完整哈希，`image-info.txt` 包含镜像检查明细。应用镜像记录的构建时间是 `13:47:10`，归档为 `09:36:08`。空目录生成的配置选择 `CONFIG_ESP_HOSTED_P4X_C5_DEV_BOARD_FUNC_BOARD`，归档使用的缓存选择 `CONFIG_ESP_HOSTED_P4_DEV_BOARD_NONE`。两者的 SDIO 槽位均为 1，CLK/CMD/D0–D3/复位引脚均为 18/19/14/15/16/17/54。本轮已经验证源码可离线构建。若后续需要验证逐字节可复现性，先统一构建时间输入及完整 `sdkconfig` 后再做哈希对照。
+
+### 此前完成的模块
+
+[build-p4.ps1](tools/build-p4.ps1) 已写入工程，并在本机经由 Ninja 重新编译、链接及归档。重编后的应用、合并镜像和分区表与已归档的 0.32.0 文件对应哈希一致。复用构建缓存时，脚本按文件内容同步和校验源码，既有归档目录会保留。
+
+在线清单取证和离线核对已完成。[verify_ota_manifest.py](tools/verify_ota_manifest.py) 使用原始 OTA 样本及合成清单通过验证，另有 14 个拒绝用例通过。原版接收、字段校验和授权检查分别位于 0x480b626c、0x4809997e、0x480b60d8，详见 README。这一轮只新增本地工具，直接从已校验的 0.32.0 固件继续。
+
+## 下一步
+
+1. 按 [路由对照表](../analysis-P2.3.0.3/route-inventory.tsv) 继续成组恢复。一次 Ghidra 路由注册扫描记录到原版 63 个不同路径，当前有 24 个同名入口。管理重启、首次设置及本地清除流程已恢复。原版两个在线探测路径共用 `0x480d638a`，依赖 Host 和在线模式。原版恢复出厂会清除更多设备记录，重建版目前仅清除本地首次设置。本轮新增在线检查的前置判断及本地备用槽版本比较。源文件为 main/firmware_online_status.c、main/firmware_release.c 和 main/firmware_slots.c。原版状态、检查及比较函数分别在 0x480e9a66、0x48086a3c、0x48099566。清单请求模板已记在 README。下一批核对真实发布清单的来源真实性、签名格式和设备授权，再决定怎样接入在线检查与安装。路径计数不代表功能完成比例。
+2. 首轮板上验收集中检查管理热点及其自动关闭与恢复、P4/C5、复位历史、崩溃转储状态、OTA 暂存及回退。Windows 当前列出 COM5 和 COM6，设备标识为 `VID_8087&PID_0ACA`，尚无可确认的 ESP32-P4 串口。未打开串口或刷写设备。
+
+恢复额度后，可直接要求“读取 `firmware-rebuild/HANDOFF.md`，从最新版继续”。更新基线或切换模块时，同步更新本文和 README。

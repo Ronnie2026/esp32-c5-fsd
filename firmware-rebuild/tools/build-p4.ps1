@@ -3,35 +3,62 @@ param(
     [string]$OutputDirectory,
     [string]$ScratchDirectory = (Join-Path $env:TEMP 'p4-idf-rebuild-041'),
     [string]$PlatformIoDirectory = (Join-Path $env:USERPROFILE '.platformio'),
+    [string]$HostedComponentDirectory,
     [ValidateRange(1, 64)]
     [int]$Jobs = 8
 )
 
 $ErrorActionPreference = 'Stop'
 $project = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
-$scratch = (Resolve-Path -LiteralPath $ScratchDirectory).Path
 $platformIo = (Resolve-Path -LiteralPath $PlatformIoDirectory).Path
-$build = Join-Path $scratch '.pio\build\p4'
 $output = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputDirectory)
 if (Test-Path -LiteralPath $output) {
     throw "Use a new output directory so an existing verified archive is preserved: $output"
 }
+$offline = $PSBoundParameters.ContainsKey('HostedComponentDirectory')
+if ($offline -and !$PSBoundParameters.ContainsKey('ScratchDirectory')) {
+    $ScratchDirectory = Join-Path $env:TEMP ('p4-offline-' + [guid]::NewGuid().ToString('N'))
+}
+$scratch = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($ScratchDirectory)
+$build = Join-Path $scratch '.pio\build\p4'
 
 $env:IDF_PATH = Join-Path $platformIo 'packages\framework-espidf'
 $idfPython = Join-Path $platformIo 'penv\.espidf-6.1.1\Scripts'
+$cmake = Join-Path $platformIo 'packages\tool-cmake\bin\cmake.exe'
 $ninja = Join-Path $platformIo 'packages\tool-ninja\ninja.exe'
 $esptoolPython = Join-Path $platformIo 'penv\Scripts\python.exe'
 $cache = Join-Path $build 'CMakeCache.txt'
-foreach ($file in $cache, (Join-Path $build 'build.ninja'), $ninja, $esptoolPython, (Join-Path $idfPython 'python.exe')) {
+$requiredFiles = @($ninja, $esptoolPython, (Join-Path $idfPython 'python.exe'))
+if ($offline) {
+    $requiredFiles += $cmake
+} else {
+    $requiredFiles += @($cache, (Join-Path $build 'build.ninja'))
+}
+foreach ($file in $requiredFiles) {
     if (!(Test-Path -LiteralPath $file -PathType Leaf)) { throw "Missing build prerequisite: $file" }
 }
-$cachedSource = (Select-String -LiteralPath $cache -Pattern '^CMAKE_HOME_DIRECTORY:INTERNAL=').Line
-$expectedSource = 'CMAKE_HOME_DIRECTORY:INTERNAL=' + $scratch.Replace('\', '/')
-if ($cachedSource -ine $expectedSource) {
-    throw "The Ninja cache must be configured from $scratch"
-}
-if (!(Select-String -LiteralPath $cache -Pattern '^IDF_TARGET:STRING=esp32p4$' -Quiet)) {
-    throw 'The cached build target is not ESP32-P4'
+if ($offline) {
+    if ((Test-Path -LiteralPath $scratch) -and
+        (!(Test-Path -LiteralPath $scratch -PathType Container) -or
+         (Get-ChildItem -LiteralPath $scratch -Force | Select-Object -First 1))) {
+        throw "Offline build requires a new or empty scratch directory: $scratch"
+    }
+    $component = (Resolve-Path -LiteralPath $HostedComponentDirectory).Path
+    $lockHash = (Select-String -LiteralPath (Join-Path $project 'dependencies.lock') `
+        -Pattern '^    component_hash: ([0-9a-f]{64})$').Matches[0].Groups[1].Value
+    $componentHash = (Get-Content -LiteralPath (Join-Path $component '.component_hash') -Raw).Trim()
+    if ($componentHash -cne $lockHash) { throw 'ESP-Hosted package does not match dependencies.lock' }
+    $localComponent = Join-Path $scratch 'local_components\espressif__esp_hosted'
+    New-Item -ItemType Directory -Path (Join-Path $scratch 'main'), (Split-Path -Parent $localComponent) -Force | Out-Null
+    Copy-Item -LiteralPath $component -Destination $localComponent -Recurse
+    "Configuring offline from $scratch"
+} else {
+    $cachedSource = (Select-String -LiteralPath $cache -Pattern '^CMAKE_HOME_DIRECTORY:INTERNAL=').Line
+    $expectedSource = 'CMAKE_HOME_DIRECTORY:INTERNAL=' + $scratch.Replace('\', '/')
+    if ($cachedSource -ine $expectedSource) { throw "The Ninja cache must be configured from $scratch" }
+    if (!(Select-String -LiteralPath $cache -Pattern '^IDF_TARGET:STRING=esp32p4$' -Quiet)) {
+        throw 'The cached build target is not ESP32-P4'
+    }
 }
 $env:Path = "$idfPython;$platformIo\packages\toolchain-riscv32-esp\bin;$platformIo\packages\tool-cmake\bin;$platformIo\packages\tool-ninja;$env:Path"
 
@@ -54,8 +81,29 @@ foreach ($file in Get-ChildItem -LiteralPath (Join-Path $project 'main') -File) 
     }
 }
 
-& $ninja -C $build -j $Jobs
-if ($LASTEXITCODE -ne 0) { throw "Ninja failed with exit code $LASTEXITCODE" }
+$savedEnvironment = @{}
+try {
+    if ($offline) {
+        $offlineEnvironment = @{
+            IDF_COMPONENT_MANAGER = '0'; PIP_NO_INDEX = '1'; NO_PROXY = ''
+            HTTP_PROXY = 'http://127.0.0.1:1'; HTTPS_PROXY = 'http://127.0.0.1:1'; ALL_PROXY = 'http://127.0.0.1:1'
+        }
+        foreach ($key in $offlineEnvironment.Keys) {
+            $savedEnvironment[$key] = [Environment]::GetEnvironmentVariable($key)
+            [Environment]::SetEnvironmentVariable($key, $offlineEnvironment[$key])
+        }
+        & $cmake -S $scratch -B $build -G Ninja '-DIDF_TARGET=esp32p4' `
+            "-DCMAKE_MAKE_PROGRAM=$ninja" "-DPYTHON=$(Join-Path $idfPython 'python.exe')" `
+            '-DPYTHON_DEPS_CHECKED=1' "-DEXTRA_COMPONENT_DIRS=$localComponent"
+        if ($LASTEXITCODE -ne 0) { throw "Offline CMake configuration failed with exit code $LASTEXITCODE" }
+    }
+    & $ninja -C $build -j $Jobs
+    if ($LASTEXITCODE -ne 0) { throw "Ninja failed with exit code $LASTEXITCODE" }
+} finally {
+    foreach ($key in $savedEnvironment.Keys) {
+        [Environment]::SetEnvironmentVariable($key, $savedEnvironment[$key])
+    }
+}
 
 $expectedConfig = Get-Content -LiteralPath (Join-Path $project 'sdkconfig.defaults') |
     Where-Object { $_ -match '^CONFIG_(BOOTLOADER_APP_ROLLBACK_ENABLE|ESP_COREDUMP_(ENABLE_TO_FLASH|STACK_SIZE)|ESP_WIFI_REMOTE_ENABLED|SLAVE_IDF_TARGET_ESP32C5|ESP_HOSTED_SDIO_SLOT_\d+|ESP_HOSTED_HOST_(TRANSPORT_BUS_SDIO|RESET_GPIO|SDIO_.*))=' }
@@ -120,7 +168,7 @@ end = 0
 for offset_text, filename in zip(sys.argv[3::2], sys.argv[4::2]):
     offset = int(offset_text, 16)
     image = Path(filename).read_bytes()
-    if offset < end or factory[end:offset] != b"\xff" * (offset - end):
+    if offset < end or factory[end:offset] != bytes([0xff]) * (offset - end):
         sys.exit(f"Unexpected gap before {offset_text}")
     end = offset + len(image)
     if factory[offset:end] != image:
@@ -130,7 +178,7 @@ for offset_text, filename in zip(sys.argv[3::2], sys.argv[4::2]):
 if len(factory) != end:
     sys.exit("Unexpected trailing bytes in factory image")
 '@
-& $esptoolPython -c $verifyMerged $factory (Join-Path $project 'main\dashboard.html') @mergeArgs
+$verifyMerged | & $esptoolPython - $factory (Join-Path $project 'main\dashboard.html') @mergeArgs
 if ($LASTEXITCODE -ne 0) { throw 'Factory image verification failed' }
 
 New-Item -ItemType Directory -Path $output | Out-Null

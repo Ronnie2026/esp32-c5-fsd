@@ -10,3 +10,24 @@ menu "Management access point"
             If empty, use the AP password in the p4_mgmt NVS namespace.
             Without either value, leave the access point disabled.
 endmenu
+
+menu "Online OTA and device profile"
+    config P4_ONLINE_OTA_ORIGIN
+        string "Online OTA origin (https://host[:port])"
+        default ""
+        help
+            Base HTTPS origin for manifest and firmware image downloads.
+            Leave empty to keep online OTA disabled until configured.
+
+    config P4_ONLINE_OTA_TOKEN
+        string "Online OTA bearer token (optional)"
+        default ""
+
+    config P4_HARDWARE_PROFILE
+        string "Hardware profile"
+        default "p4-c5"
+
+    config P4_HARDWARE_REVISION
+        string "Hardware revision"
+        default "3.2"
+endmenu

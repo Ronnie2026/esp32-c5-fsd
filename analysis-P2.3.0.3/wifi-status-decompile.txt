@@ -1,0 +1,419 @@
+FUN_ram_4804cb52
+
+/* WARNING: Globals starting with '_' overlap smaller symbols at the same address */
+
+undefined4 FUN_ram_4804cb52(undefined4 param_1)
+
+{
+  bool bVar1;
+  bool bVar2;
+  char cVar3;
+  int iVar4;
+  undefined4 uVar5;
+  char *pcVar6;
+  undefined *puVar7;
+  uint uVar8;
+  int iVar9;
+  undefined1 *puVar10;
+  byte bVar11;
+  uint uVar12;
+  uint uStack_94;
+  undefined1 auStack_90 [16];
+  undefined1 auStack_80 [28];
+  char cStack_64;
+  int iStack_60;
+  undefined4 uStack_54;
+  uint uStack_50;
+  
+  iVar4 = FUN_ram_480276a0();
+  iVar9 = 3;
+  do {
+    fence();
+    fence();
+    if ((_DAT_ram_4ff6024c & 1) == 0) {
+      uStack_50 = _DAT_ram_4ff6024c;
+      fence();
+      fence();
+      iStack_60 = _DAT_ram_4ff60250;
+      fence();
+      fence();
+      fence();
+      fence();
+      fence();
+      fence();
+      uStack_54 = _DAT_ram_4ff6025c;
+      fence();
+      fence();
+      fence();
+      fence();
+      fence();
+      fence();
+      fence();
+      fence();
+      cStack_64 = '\x01';
+      if ((_DAT_ram_4ff601fc != 4) || (_DAT_ram_4ff60250 != 2)) goto LAB_ram_4804cc3c;
+      iVar9 = thunk_FUN_ram_48025c6c(0x4ff5f468);
+      FUN_ram_4802cf92(param_1,&DAT_ram_48225448);
+      FUN_ram_4802cf92(auStack_80,_DAT_ram_4ff60294);
+      FUN_ram_48037e36(param_1,"configurationState",auStack_80);
+      FUN_ram_4802cc88(auStack_80);
+      FUN_ram_48037e78(param_1,"configurationGeneration",_DAT_ram_4ff60290);
+      cVar3 = DAT_ram_4ff60298;
+      FUN_ram_48037ac6(param_1,"enabled");
+      if (cVar3 == '\0') {
+        pcVar6 = "false";
+      }
+      else {
+        pcVar6 = "true";
+      }
+      FUN_ram_4802d616(param_1,pcVar6);
+      FUN_ram_48037ac6(param_1,"connected");
+      if (iVar9 != 3) goto LAB_ram_4804cd06;
+      FUN_ram_4802d616(param_1,&DAT_ram_48225130);
+      FUN_ram_48037ac6(param_1,"connecting");
+      FUN_ram_4802d616(param_1,"false");
+      FUN_ram_48037e36(param_1,"savedSsid",&DAT_ram_4ff602f4);
+      FUN_ram_48037ac6(param_1,"saved");
+      FUN_ram_4802d644(param_1,0x5b);
+      bVar1 = true;
+      if (DAT_ram_4ff60394 != 0) goto LAB_ram_4804cd68;
+      FUN_ram_4802d644(param_1,0x5d);
+      goto LAB_ram_4804cddc;
+    }
+    iVar9 = iVar9 + -1;
+  } while (iVar9 != 0);
+  cStack_64 = '\0';
+  iStack_60 = 0;
+  uStack_54 = 0;
+  uStack_50 = 0;
+LAB_ram_4804cc3c:
+  FUN_ram_4802cf92(param_1,&DAT_ram_48225448);
+  FUN_ram_4802cf92(auStack_80,_DAT_ram_4ff60294);
+  FUN_ram_48037e36(param_1,"configurationState",auStack_80);
+  FUN_ram_4802cc88(auStack_80);
+  FUN_ram_48037e78(param_1,"configurationGeneration",_DAT_ram_4ff60290);
+  cVar3 = DAT_ram_4ff60298;
+  FUN_ram_48037ac6(param_1,"enabled");
+  if (cVar3 == '\0') {
+    FUN_ram_4802d616(param_1,"false");
+    FUN_ram_48037ac6(param_1,"connected");
+LAB_ram_4804cd06:
+    FUN_ram_4802d616(param_1,"false");
+    if (DAT_ram_4ff60298 == '\0') goto LAB_ram_4804cd16;
+LAB_ram_4804ccc4:
+    cVar3 = DAT_ram_4ff6029e;
+    FUN_ram_48037ac6(param_1,"connecting");
+    pcVar6 = "true";
+    if (cVar3 == '\0') {
+      pcVar6 = "false";
+    }
+  }
+  else {
+    FUN_ram_4802d616(param_1,&DAT_ram_48225130);
+    FUN_ram_48037ac6(param_1,"connected");
+    FUN_ram_4802d616(param_1,"false");
+    if (DAT_ram_4ff60298 != '\0') goto LAB_ram_4804ccc4;
+LAB_ram_4804cd16:
+    FUN_ram_48037ac6(param_1,"connecting");
+    pcVar6 = "false";
+  }
+  FUN_ram_4802d616(param_1,pcVar6);
+  FUN_ram_48037e36(param_1,"savedSsid",&DAT_ram_4ff602f4);
+  FUN_ram_48037ac6(param_1,"saved");
+  FUN_ram_4802d644(param_1,0x5b);
+  if (DAT_ram_4ff60394 == 0) {
+    FUN_ram_4802d644(param_1,0x5d);
+LAB_ram_4804d3a8:
+    FUN_ram_4802cf92(auStack_80,&DAT_ram_482429ac);
+    FUN_ram_48037e36(param_1,"connectedSsid",auStack_80);
+    FUN_ram_4802cc88(auStack_80);
+    FUN_ram_4802cf92(auStack_90,&DAT_ram_482429ac);
+    FUN_ram_48037e36(param_1,"ip",auStack_90);
+    FUN_ram_4802cc88(auStack_90);
+    bVar1 = false;
+    uVar5 = 0;
+  }
+  else {
+    bVar1 = false;
+LAB_ram_4804cd68:
+    puVar10 = &DAT_ram_4ff60314;
+    bVar11 = 0;
+    while( true ) {
+      FUN_ram_4802d616(param_1,"{\"ssid\":\"");
+      FUN_ram_48037d52(auStack_80,puVar10);
+      FUN_ram_4802d532(param_1,auStack_80);
+      FUN_ram_4802cc88(auStack_80);
+      FUN_ram_4802d616(param_1,"\"}");
+      bVar11 = bVar11 + 1;
+      if ((DAT_ram_4ff60394 <= bVar11) || (bVar11 == 4)) break;
+      puVar10 = puVar10 + 0x10;
+      FUN_ram_4802d644(param_1,0x2c);
+    }
+    FUN_ram_4802d644(param_1,0x5d);
+    if (!bVar1) goto LAB_ram_4804d3a8;
+LAB_ram_4804cddc:
+    FUN_ram_48182b7c(auStack_80,0x4ff5f468);
+    FUN_ram_48037e36(param_1,"connectedSsid",auStack_80);
+    FUN_ram_4802cc88(auStack_80);
+    FUN_ram_48182b62(auStack_80,0x4ff5f468);
+    FUN_ram_4802c1a6(auStack_90,auStack_80,0);
+    FUN_ram_48037e36(param_1,"ip",auStack_90);
+    FUN_ram_4802cc88(auStack_90);
+    uVar5 = thunk_FUN_ram_48026aa2(0x4ff5f468);
+    bVar1 = true;
+  }
+  FUN_ram_48037ac6(param_1,&DAT_ram_4821e37c);
+  FUN_ram_4802d05a(auStack_80,uVar5,10);
+  FUN_ram_4802d532(param_1,auStack_80);
+  FUN_ram_4802cc88(auStack_80);
+  cVar3 = DAT_ram_4ff6029c;
+  FUN_ram_48037ac6(param_1,"apRunning");
+  pcVar6 = "false";
+  if (cVar3 != '\0') {
+    pcVar6 = "true";
+  }
+  FUN_ram_4802d616(param_1,pcVar6);
+  uStack_94 = 0;
+  iVar9 = thunk_FUN_ram_4800f5b0(&uStack_94);
+  if (iVar9 == 0) {
+    uVar8 = uStack_94 & 0xff;
+LAB_ram_4804d36e:
+    FUN_ram_48037b54(param_1,"wifiMode",uVar8);
+    FUN_ram_48037ac6(param_1,"apModeEnabled");
+    bVar2 = true;
+    pcVar6 = "true";
+    if ((uStack_94 & 2) == 0) {
+      pcVar6 = "false";
+    }
+  }
+  else {
+    if (iVar9 == 0x3001) {
+      uStack_94 = 0;
+      uVar8 = 0;
+      goto LAB_ram_4804d36e;
+    }
+    FUN_ram_48037ac6(param_1,"wifiMode");
+    FUN_ram_4802d616(param_1,&DAT_ram_482255b4);
+    FUN_ram_48037ac6(param_1,"apModeEnabled");
+    pcVar6 = "null";
+    bVar2 = false;
+  }
+  FUN_ram_4802d616(param_1,pcVar6);
+  FUN_ram_4802cf92(auStack_80,&DAT_ram_4ff5f608);
+  FUN_ram_48037e36(param_1,"apSsid",auStack_80);
+  FUN_ram_4802cc88(auStack_80);
+  cVar3 = DAT_ram_4ff6029d;
+  FUN_ram_48037ac6(param_1,"apRestartPending");
+  pcVar6 = "false";
+  if (cVar3 != '\0') {
+    pcVar6 = "true";
+  }
+  FUN_ram_4802d616(param_1,pcVar6);
+  cVar3 = DAT_ram_4ff60299;
+  FUN_ram_48037ac6(param_1,"apAutoOffEnabled");
+  pcVar6 = "false";
+  if (cVar3 != '\0') {
+    pcVar6 = "true";
+  }
+  FUN_ram_4802d616(param_1,pcVar6);
+  uVar8 = 0;
+  if (_DAT_ram_4ff602e4 != 0) {
+    uVar8 = 0;
+    if (0 < _DAT_ram_4ff602e4 - iVar4) {
+      uVar8 = (uint)(_DAT_ram_4ff602e4 - iVar4) / 1000;
+    }
+  }
+  FUN_ram_48037e78(param_1,"apDisableInSec",uVar8);
+  if (DAT_ram_4ff6029a == '\0') {
+    if (DAT_ram_4ff6029b == '\0') {
+      pcVar6 = "idle";
+    }
+    else {
+      pcVar6 = "queued";
+    }
+  }
+  else {
+    pcVar6 = "scanning";
+  }
+  FUN_ram_4802cf92(auStack_80,pcVar6);
+  FUN_ram_48037e36(param_1,"scanState",auStack_80);
+  FUN_ram_4802cc88(auStack_80);
+  FUN_ram_48037e36(param_1,"error",0x4ff603b8);
+  uVar8 = 0;
+  if ((DAT_ram_4ff602a8 != '\0') && (iVar4 - _DAT_ram_4ff602a4 < 0)) {
+    uVar8 = (uint)((_DAT_ram_4ff602a4 + 999) - iVar4) / 1000;
+  }
+  FUN_ram_48037e78(param_1,"retryInSec",uVar8);
+  cVar3 = DAT_ram_4ff602b5;
+  FUN_ram_48037ac6(param_1,"retryDeferredForAp");
+  pcVar6 = "false";
+  if (cVar3 != '\0') {
+    pcVar6 = "true";
+  }
+  FUN_ram_4802d616(param_1,pcVar6);
+  FUN_ram_48037e78(param_1,"apClients",_DAT_ram_4ff73684);
+  FUN_ram_48037e78(param_1,"connectAttempts",_DAT_ram_4ff602ac);
+  fence();
+  FUN_ram_48037e78(param_1,"disconnectEvents",_DAT_ram_4ff73680);
+  FUN_ram_48037e78(param_1,"lastDisconnectReason",_DAT_ram_4ff7367c);
+  FUN_ram_48037ac6(param_1,"dualBand");
+  FUN_ram_4802d616(param_1,&DAT_ram_48225130);
+  if (_DAT_ram_4ff601fc == 4) {
+    if ((bVar1) || (cStack_64 == '\0')) {
+      pcVar6 = "online";
+    }
+    else if (iStack_60 == 1) {
+LAB_ram_4804d43c:
+      pcVar6 = "associated";
+    }
+    else {
+LAB_ram_4804d41e:
+      pcVar6 = "backoff";
+    }
+  }
+  else if (_DAT_ram_4ff601fc < 5) {
+    pcVar6 = "connecting";
+    if (_DAT_ram_4ff601fc != 2) {
+      if (_DAT_ram_4ff601fc == 3) goto LAB_ram_4804d43c;
+      if (_DAT_ram_4ff601fc != 1) goto LAB_ram_4804d402;
+      pcVar6 = "queued";
+    }
+  }
+  else if (_DAT_ram_4ff601fc == 5) {
+    pcVar6 = "disconnecting";
+  }
+  else {
+    if (_DAT_ram_4ff601fc == 6) goto LAB_ram_4804d41e;
+LAB_ram_4804d402:
+    pcVar6 = "disabled";
+  }
+  FUN_ram_4802cf92(auStack_80,pcVar6);
+  FUN_ram_48037e36(param_1,"connectionState",auStack_80);
+  FUN_ram_4802cc88(auStack_80);
+  FUN_ram_48037e78(param_1,"connectionGeneration",_DAT_ram_4ff60204);
+  FUN_ram_48037e78(param_1,"failureStreak",_DAT_ram_4ff6020c);
+  FUN_ram_4802cf92(auStack_80,_DAT_ram_4ff60218);
+  FUN_ram_48037e36(param_1,"lastFailureClass",auStack_80);
+  FUN_ram_4802cc88(auStack_80);
+  FUN_ram_48037e78(param_1,"lastDisconnectAtMs",uStack_54);
+  cVar3 = DAT_ram_4ff60284;
+  FUN_ram_48037ac6(param_1,"credentialsErasePending");
+  pcVar6 = "false";
+  if (cVar3 != '\0') {
+    pcVar6 = "true";
+  }
+  FUN_ram_4802d616(param_1,pcVar6);
+  uVar5 = _DAT_ram_4ff60210;
+  if (DAT_ram_4ff60214 == '\0') {
+    FUN_ram_48037ac6(param_1,"lastBeginStatus");
+    FUN_ram_4802d616(param_1,&DAT_ram_482255b4);
+  }
+  else {
+    FUN_ram_48037ac6(param_1,"lastBeginStatus");
+    FUN_ram_4802d05a(auStack_80,uVar5,10);
+    FUN_ram_4802d532(param_1,auStack_80);
+    FUN_ram_4802cc88(auStack_80);
+  }
+  if ((((DAT_ram_4ff6026c == '\0') || (cStack_64 == '\0')) || (_DAT_ram_4ff60280 != uStack_50)) ||
+     (1999 < (uint)(iVar4 - _DAT_ram_4ff6027c))) {
+    FUN_ram_48037ac6(param_1,"staBssid");
+    FUN_ram_4802d616(param_1,&DAT_ram_482255b4);
+    FUN_ram_48037ac6(param_1,"staChannel");
+    FUN_ram_4802d616(param_1,&DAT_ram_482255b4);
+    FUN_ram_48037ac6(param_1,"staBand");
+    FUN_ram_4802d616(param_1,&DAT_ram_482255b4);
+  }
+  else {
+    if ((DAT_ram_4ff6026d == '\0') || (1 < iStack_60 - 1U)) {
+      FUN_ram_48037ac6(param_1,"staBssid");
+      FUN_ram_4802d616(param_1,&DAT_ram_482255b4);
+      FUN_ram_48037ac6(param_1,"staChannel");
+LAB_ram_4804d4a6:
+      FUN_ram_4802d616(param_1,&DAT_ram_482255b4);
+      FUN_ram_48037ac6(param_1,"staBand");
+      FUN_ram_4802d616(param_1,&DAT_ram_482255b4);
+    }
+    else {
+      FUN_ram_481f6c50(auStack_80,0x12,"%02x:%02x:%02x:%02x:%02x:%02x",DAT_ram_4ff60271,
+                       DAT_ram_4ff60272,DAT_ram_4ff60273,DAT_ram_4ff60274,DAT_ram_4ff60275,
+                       DAT_ram_4ff60276);
+      FUN_ram_4802cf92(auStack_90,auStack_80);
+      FUN_ram_48037e36(param_1,"staBssid",auStack_90);
+      FUN_ram_4802cc88(auStack_90);
+      if ((0xd < (byte)(DAT_ram_4ff60277 - 1)) && (DAT_ram_4ff60277 < 0x24)) {
+        FUN_ram_48037ac6();
+        goto LAB_ram_4804d4a6;
+      }
+      FUN_ram_48037b54(param_1,"staChannel");
+      if (DAT_ram_4ff60277 < 0xf) {
+        puVar7 = &DAT_ram_4821f700;
+      }
+      else {
+        puVar7 = &DAT_ram_48236cf0;
+      }
+      FUN_ram_4802cf92(auStack_80,puVar7);
+      FUN_ram_48037e36(param_1,"staBand",auStack_80);
+      FUN_ram_4802cc88(auStack_80);
+    }
+    if ((((DAT_ram_4ff6026f != '\0') && (DAT_ram_4ff60270 != '\0')) && (bVar2)) &&
+       ((uStack_94 & 2) != 0)) {
+      FUN_ram_48037b54(param_1,"apChannel",DAT_ram_4ff60278);
+      if (DAT_ram_4ff60278 < 0xf) {
+        puVar7 = &DAT_ram_4821f700;
+      }
+      else {
+        puVar7 = &DAT_ram_48236cf0;
+      }
+      FUN_ram_4802cf92(auStack_80,puVar7);
+      FUN_ram_48037e36(param_1,"apBand",auStack_80);
+      FUN_ram_4802cc88(auStack_80);
+      goto LAB_ram_4804d218;
+    }
+  }
+  FUN_ram_48037ac6(param_1,"apChannel");
+  FUN_ram_4802d616(param_1,&DAT_ram_482255b4);
+  FUN_ram_48037ac6(param_1,"apBand");
+  FUN_ram_4802d616(param_1,&DAT_ram_482255b4);
+LAB_ram_4804d218:
+  iVar9 = 0;
+  if (DAT_ram_4ff6026c != '\0') {
+    iVar9 = iVar4 - _DAT_ram_4ff6027c;
+  }
+  FUN_ram_48037e78(param_1,"radioSampleAgeMs",iVar9);
+  FUN_ram_48037ac6(param_1,"networks");
+  FUN_ram_4802d644(param_1,0x5b);
+  if (0 < _DAT_ram_4ff603c8) {
+    uVar8 = 0;
+    while( true ) {
+      FUN_ram_4802d616(param_1,"{\"ssid\":\"");
+      uVar12 = uVar8 & 0xff;
+      FUN_ram_48031876(auStack_90,0x4ff5f468,uVar12);
+      FUN_ram_48037d52(auStack_80,auStack_90);
+      FUN_ram_4802d532(param_1,auStack_80);
+      FUN_ram_4802cc88(auStack_80);
+      FUN_ram_4802cc88(auStack_90);
+      FUN_ram_4802cf92(auStack_80,"\",\"rssi\":");
+      uVar5 = FUN_ram_480318ee(0x4ff5f468,uVar12);
+      FUN_ram_4802d0ea(auStack_90,uVar5,10);
+      uVar5 = FUN_ram_4802d6c4(auStack_80,auStack_90);
+      FUN_ram_4802d532(param_1,uVar5);
+      FUN_ram_4802cc88(auStack_90);
+      FUN_ram_4802cc88(auStack_80);
+      FUN_ram_4802d616(param_1,&DAT_ram_48226f5c);
+      iVar4 = FUN_ram_480318c6(0x4ff5f468,uVar12);
+      pcVar6 = "true";
+      if (iVar4 == 0) {
+        pcVar6 = "false";
+      }
+      FUN_ram_4802d616(param_1,pcVar6);
+      FUN_ram_4802d644(param_1,0x7d);
+      uVar8 = uVar8 + 1;
+      if (_DAT_ram_4ff603c8 <= (int)uVar8) break;
+      FUN_ram_4802d644(param_1,0x2c);
+    }
+  }
+  FUN_ram_4802d616(param_1,&DAT_ram_48225a20);
+  return param_1;
+}
+
+

@@ -1,0 +1,459 @@
+references to 4800fc20
+ram:4800f3e8 UNCONDITIONAL_CALL FUN_ram_4800f2aa
+references to 480249ec
+ram:4800fc4e UNCONDITIONAL_CALL FUN_ram_4800fc20
+ram:48032540 UNCONDITIONAL_CALL FUN_ram_4803252a
+ram:4800fdfc UNCONDITIONAL_CALL FUN_ram_4800fd90
+references to 4ff5e9f8
+ram:4800fc88 WRITE FUN_ram_4800fc20
+ram:4800fd16 READ FUN_ram_4800fd0c
+ram:4800fde2 WRITE FUN_ram_4800fd90
+ram:4800fd00 DATA FUN_ram_4800fcf6
+references to 4ff5e9fc
+ram:4800fc6c WRITE FUN_ram_4800fc20
+ram:4800fd84 DATA FUN_ram_4800fd7a
+ram:4800fdc6 WRITE FUN_ram_4800fd90
+ram:4800fe1e WRITE FUN_ram_4800fd90
+references to 4ff73356
+ram:4800fc46 READ FUN_ram_4800fc20
+ram:4800fc90 WRITE FUN_ram_4800fc20
+ram:4800fcf0 READ FUN_ram_4800fcec
+ram:4800fd98 READ FUN_ram_4800fd90
+ram:4800fdea WRITE FUN_ram_4800fd90
+ram:4800fc1a READ FUN_ram_4800fc16
+references to 48220aec
+references to 48220e68
+references to 482211ec
+ram:48023f56 PARAM FUN_ram_48023dfc
+ram:48023f0a PARAM FUN_ram_48023dfc
+ram:48023f30 PARAM FUN_ram_48023dfc
+===== FUN_ram_4800f2aa =====
+
+undefined4 FUN_ram_4800f2aa(void)
+
+{
+  undefined4 uVar1;
+  int iVar2;
+  undefined4 uVar3;
+  undefined4 uStack_1c;
+  undefined4 uStack_18;
+  undefined4 uStack_14;
+  
+  if (DAT_ram_4ff73355 != '\0') {
+    return 0;
+  }
+  FUN_ram_48207c30("rpc_core",2);
+  FUN_ram_48207c30("rpc_rsp",2);
+  FUN_ram_48207c30("rpc_evt",2);
+  uVar1 = FUN_ram_4ff483cc();
+  FUN_ram_4ff482a8(3,"H_API",
+                   "I (%lu) %s: ESP-Hosted starting. Hosted_Tasks: prio:%u, stack: %u RPC_task_stack: %u\n"
+                   ,uVar1,"H_API",0x17,0x1400);
+  iVar2 = FUN_ram_4800fcec();
+  if (iVar2 == 0) {
+    iVar2 = FUN_ram_4800fc20();
+    if (iVar2 == 0) goto LAB_ram_4800f35a;
+    iVar2 = FUN_ram_4ff3a4d2(iVar2,
+                             "./managed_components/espressif__esp_hosted/host/api/src/esp_hosted_api.c"
+                             ,0x7f,"esp_hosted_init","esp_hosted_set_default_config()");
+  }
+  else {
+    uVar1 = FUN_ram_4ff483cc();
+    FUN_ram_4ff482a8(2,"H_API",
+                     "W (%lu) %s: Transport already initialized, skipping initialization\n",uVar1,
+                     "H_API");
+LAB_ram_4800f35a:
+    uVar1 = FUN_ram_4ff483cc();
+    FUN_ram_4ff482a8(3,"H_API","I (%lu) %s: ** %s **\n",uVar1,"H_API","add_esp_wifi_remote_channels"
+                    );
+    uStack_14 = 0;
+    uStack_18 = 1;
+    uVar1 = FUN_ram_4800f22a(&uStack_18,&uStack_1c,&LAB_ram_4802567e);
+    FUN_ram_480256ec(0,uVar1,uStack_1c);
+    uStack_18 = 2;
+    uVar1 = FUN_ram_4800f22a(&uStack_18,&uStack_1c,&LAB_ram_4802567e);
+    FUN_ram_480256ec(1,uVar1,uStack_1c);
+    iVar2 = FUN_ram_480103c8(FUN_ram_4800f0c2);
+    if (iVar2 == 0) {
+      iVar2 = thunk_FUN_ram_48012fde();
+      if (iVar2 == 0) {
+        FUN_ram_4801be20();
+        DAT_ram_4ff73355 = 1;
+        return 0;
+      }
+      goto LAB_ram_4800f436;
+    }
+  }
+  iVar2 = FUN_ram_4ff3a4d2(iVar2,
+                           "./managed_components/espressif__esp_hosted/host/api/src/esp_hosted_api.c"
+                           ,0x82,"esp_hosted_init","setup_transport(transport_active_cb)");
+LAB_ram_4800f436:
+  uVar1 = FUN_ram_4ff3a4d2(iVar2,
+                           "./managed_components/espressif__esp_hosted/host/api/src/esp_hosted_api.c"
+                           ,0x83,"esp_hosted_init","rpc_init()");
+  iVar2 = FUN_ram_4800fcec();
+  if (iVar2 == 0) {
+    uVar3 = FUN_ram_4ff483cc();
+    FUN_ram_4ff482a8(1,"H_API",
+                     "E (%lu) %s: Transport not initialized, call esp_hosted_init() first\n",uVar3,
+                     "H_API");
+    FUN_ram_4ff3a4ac(0xffffffff,
+                     "./managed_components/espressif__esp_hosted/host/api/src/esp_hosted_api.c",200,
+                     "esp_wifi_remote_init","esp_hosted_reconfigure()");
+  }
+  else {
+    iVar2 = FUN_ram_48010422();
+    if (iVar2 != 0) {
+      FUN_ram_4ff3a4ac(iVar2,
+                       "./managed_components/espressif__esp_hosted/host/api/src/esp_hosted_api.c",
+                       0x9c,"esp_hosted_reconfigure","transport_drv_reconfigure()");
+    }
+  }
+  if (DAT_ram_4ff73354 == '\0') {
+    uVar1 = FUN_ram_4ff483cc();
+    FUN_ram_4ff482a8(1,"H_API","E (%lu) %s: ESP-Hosted link not yet up\n",uVar1,"H_API");
+    return 0xffffffff;
+  }
+  uVar1 = FUN_ram_4801bf56(uVar1);
+  return uVar1;
+}
+
+
+===== FUN_ram_4800fc20 =====
+
+char FUN_ram_4800fc20(void)
+
+{
+  undefined4 uVar1;
+  undefined4 uVar2;
+  undefined4 uVar3;
+  undefined4 *puVar4;
+  undefined4 *puVar5;
+  undefined4 uVar6;
+  undefined4 uVar7;
+  undefined4 local_60 [18];
+  undefined4 auStack_18 [3];
+  
+  puVar5 = local_60;
+  (*(code *)&SUB_ram_4fc00268)(&DAT_ram_4ff5e9f8,0,0x58);
+  if (DAT_ram_4ff73356 != '\0') {
+    uVar1 = FUN_ram_4ff483cc();
+    FUN_ram_4ff482a8(1,"esp_hosted_transport_config",
+                     "E (%lu) %s: Transport already initialized (through constructor?), reconfiguring not allowed\n"
+                     ,uVar1,"esp_hosted_transport_config");
+    FUN_ram_4ff3a4d2(0x10d,
+                     "./managed_components/espressif__esp_hosted/host/api/src/esp_hosted_transport_config.c"
+                     ,0x26,"esp_hosted_transport_set_default_config",
+                     "esp_hosted_sdio_set_config(NULL)");
+    return DAT_ram_4ff73356;
+  }
+  FUN_ram_480249ec(local_60);
+  puVar4 = (undefined4 *)&DAT_ram_4ff5e9fc;
+  do {
+    uVar7 = puVar5[1];
+    uVar6 = puVar5[2];
+    uVar1 = puVar5[3];
+    uVar2 = puVar5[4];
+    uVar3 = puVar5[5];
+    *puVar4 = *puVar5;
+    puVar4[1] = uVar7;
+    puVar4[2] = uVar6;
+    puVar4[3] = uVar1;
+    puVar4[4] = uVar2;
+    puVar4[5] = uVar3;
+    puVar5 = puVar5 + 6;
+    puVar4 = puVar4 + 6;
+  } while (puVar5 != auStack_18);
+  DAT_ram_4ff5e9f8 = 1;
+  DAT_ram_4ff73356 = 1;
+  return '\0';
+}
+
+
+===== FUN_ram_4803252a =====
+
+undefined4 FUN_ram_4803252a(void)
+
+{
+  int iVar1;
+  undefined4 uVar2;
+  undefined4 uVar3;
+  undefined4 uVar4;
+  undefined8 uVar5;
+  undefined1 auStack_68 [12];
+  uint uStack_5c;
+  uint uStack_54;
+  uint uStack_4c;
+  uint uStack_44;
+  uint uStack_3c;
+  uint uStack_34;
+  uint uStack_2c;
+  
+  DAT_ram_4ff7346a = 1;
+  FUN_ram_480249ec(auStack_68);
+  uStack_5c = (uint)*(byte *)(gp + -0x720);
+  uStack_54 = (uint)*(byte *)(gp + -0x71f);
+  uStack_4c = (uint)*(byte *)(gp + -0x71e);
+  uStack_44 = (uint)*(byte *)(gp + -0x71d);
+  uStack_3c = (uint)*(byte *)(gp + -0x71c);
+  uStack_34 = (uint)*(byte *)(gp + -0x71b);
+  uStack_2c = (uint)*(byte *)(gp + -0x71a);
+  iVar1 = FUN_ram_4800fd90(auStack_68);
+  if (iVar1 == 0) {
+    iVar1 = FUN_ram_4800f2aa();
+    if (iVar1 == 0) {
+      iVar1 = FUN_ram_4800f198();
+      if (iVar1 == 0) {
+        FUN_ram_4803241e();
+        return 1;
+      }
+      uVar5 = FUN_ram_4ff21a0a();
+      uVar2 = FUN_ram_480278b6(
+                              "./managed_components/espressif__arduino-esp32/cores/esp32/esp32-hal-hosted.c"
+                              );
+      uVar3 = FUN_ram_480018de(iVar1);
+      uVar4 = (*(code *)&SUB_ram_4fc00838)((int)uVar5,(int)((ulonglong)uVar5 >> 0x20),1000,0);
+      FUN_ram_48028f8e("[%6u][E][%s:%u] %s(): esp_hosted_connect_to_slave failed: %s\r\n",uVar4,
+                       uVar2,0xd6,"hostedInit",uVar3);
+      DAT_ram_4ff7346a = 0;
+    }
+    else {
+      uVar5 = FUN_ram_4ff21a0a();
+      uVar2 = FUN_ram_480278b6(
+                              "./managed_components/espressif__arduino-esp32/cores/esp32/esp32-hal-hosted.c"
+                              );
+      uVar3 = FUN_ram_480018de(iVar1);
+      uVar4 = (*(code *)&SUB_ram_4fc00838)((int)uVar5,(int)((ulonglong)uVar5 >> 0x20),1000,0);
+      FUN_ram_48028f8e("[%6u][E][%s:%u] %s(): esp_hosted_init failed: %s\r\n",uVar4,uVar2,0xcf,
+                       "hostedInit",uVar3);
+      DAT_ram_4ff7346a = 0;
+    }
+  }
+  else {
+    uVar5 = FUN_ram_4ff21a0a();
+    uVar2 = FUN_ram_480278b6(
+                            "./managed_components/espressif__arduino-esp32/cores/esp32/esp32-hal-hosted.c"
+                            );
+    uVar3 = FUN_ram_480018de(iVar1);
+    uVar4 = (*(code *)&SUB_ram_4fc00838)((int)uVar5,(int)((ulonglong)uVar5 >> 0x20),1000,0);
+    FUN_ram_48028f8e("[%6u][E][%s:%u] %s(): esp_hosted_sdio_set_config failed: %s\r\n",uVar4,uVar2,
+                     0xca,"hostedInit",uVar3);
+  }
+  return 0;
+}
+
+
+===== FUN_ram_4800fd90 =====
+
+undefined4 FUN_ram_4800fd90(undefined4 *param_1)
+
+{
+  undefined4 uVar1;
+  undefined4 uVar2;
+  undefined4 uVar3;
+  undefined4 *puVar4;
+  undefined4 *puVar5;
+  undefined4 uVar6;
+  undefined4 uVar7;
+  undefined4 local_60 [18];
+  undefined4 auStack_18 [3];
+  
+  puVar5 = local_60;
+  if (DAT_ram_4ff73356 != '\0') {
+    uVar1 = FUN_ram_4ff483cc();
+    FUN_ram_4ff482a8(1,"esp_hosted_transport_config",
+                     "E (%lu) %s: Transport already initialized (through constructor?), reconfiguring not allowed\n"
+                     ,uVar1,"esp_hosted_transport_config");
+    return 0x10d;
+  }
+  if (param_1 == (undefined4 *)0x0) {
+    FUN_ram_480249ec(local_60);
+    puVar4 = (undefined4 *)&DAT_ram_4ff5e9fc;
+    do {
+      uVar7 = puVar5[1];
+      uVar6 = puVar5[2];
+      uVar1 = puVar5[3];
+      uVar2 = puVar5[4];
+      uVar3 = puVar5[5];
+      *puVar4 = *puVar5;
+      puVar4[1] = uVar7;
+      puVar4[2] = uVar6;
+      puVar4[3] = uVar1;
+      puVar4[4] = uVar2;
+      puVar4[5] = uVar3;
+      puVar5 = puVar5 + 6;
+      puVar4 = puVar4 + 6;
+    } while (puVar5 != auStack_18);
+  }
+  else {
+    puVar4 = (undefined4 *)&DAT_ram_4ff5e9fc;
+    puVar5 = param_1 + 0x12;
+    do {
+      uVar7 = param_1[1];
+      uVar6 = param_1[2];
+      uVar1 = param_1[3];
+      uVar2 = param_1[4];
+      uVar3 = param_1[5];
+      *puVar4 = *param_1;
+      puVar4[1] = uVar7;
+      puVar4[2] = uVar6;
+      puVar4[3] = uVar1;
+      puVar4[4] = uVar2;
+      puVar4[5] = uVar3;
+      param_1 = param_1 + 6;
+      puVar4 = puVar4 + 6;
+    } while (param_1 != puVar5);
+  }
+  DAT_ram_4ff5e9f8 = 1;
+  DAT_ram_4ff73356 = 1;
+  return 0;
+}
+
+
+===== FUN_ram_4800fd0c =====
+
+/* WARNING: Globals starting with '_' overlap smaller symbols at the same address */
+
+undefined4 FUN_ram_4800fd0c(undefined4 *param_1)
+
+{
+  if (param_1 == (undefined4 *)0x0) {
+    return 0x102;
+  }
+  if (DAT_ram_4ff5e9f8 == 3) {
+    *param_1 = _DAT_ram_4ff5ea2c;
+    param_1[1] = _DAT_ram_4ff5ea30;
+    return 0;
+  }
+  if (DAT_ram_4ff5e9f8 < 4) {
+    if (DAT_ram_4ff5e9f8 == 1) {
+      *param_1 = _DAT_ram_4ff5ea34;
+      param_1[1] = _DAT_ram_4ff5ea38;
+      return 0;
+    }
+    if (DAT_ram_4ff5e9f8 == 2) {
+      *param_1 = _DAT_ram_4ff5ea38;
+      param_1[1] = _DAT_ram_4ff5ea3c;
+      return 0;
+    }
+  }
+  else if (DAT_ram_4ff5e9f8 == 4) {
+    *param_1 = _DAT_ram_4ff5ea10;
+    param_1[1] = _DAT_ram_4ff5ea14;
+    return 0;
+  }
+  *param_1 = 0;
+  param_1[1] = 0x36;
+  return 0;
+}
+
+
+===== FUN_ram_4800fcf6 =====
+
+undefined4 FUN_ram_4800fcf6(undefined4 *param_1)
+
+{
+  if (param_1 == (undefined4 *)0x0) {
+    return 0x102;
+  }
+  *param_1 = &DAT_ram_4ff5e9f8;
+  return 0;
+}
+
+
+===== FUN_ram_4800fd7a =====
+
+undefined4 FUN_ram_4800fd7a(undefined4 *param_1)
+
+{
+  if (param_1 == (undefined4 *)0x0) {
+    return 0x102;
+  }
+  *param_1 = &DAT_ram_4ff5e9fc;
+  return 0;
+}
+
+
+===== FUN_ram_4800fcec =====
+
+undefined1 FUN_ram_4800fcec(void)
+
+{
+  return DAT_ram_4ff73356;
+}
+
+
+===== FUN_ram_4800fc16 =====
+
+undefined1 FUN_ram_4800fc16(void)
+
+{
+  return DAT_ram_4ff73356;
+}
+
+
+===== FUN_ram_48023dfc =====
+
+int FUN_ram_48023dfc(undefined4 param_1,uint param_2,int param_3,undefined4 param_4,
+                    undefined4 param_5)
+
+{
+  undefined4 uVar1;
+  int iVar2;
+  int iVar3;
+  int local_40;
+  int iStack_3c;
+  undefined4 uStack_38;
+  uint uStack_34;
+  uint uStack_30;
+  undefined4 uStack_2c;
+  undefined4 uStack_28;
+  undefined4 uStack_24;
+  
+  uStack_2c = 0;
+  uStack_28 = 0;
+  uStack_24 = 0;
+  if ((int)(param_2 - 0x20) < 0) {
+    local_40 = 1 << (param_2 & 0x1f);
+    iStack_3c = 0;
+  }
+  else {
+    iStack_3c = 1 << (param_2 - 0x20 & 0x1f);
+    local_40 = 0;
+  }
+  uStack_30 = (uint)(param_3 == 2);
+  uStack_34 = (uint)(param_3 != 2);
+  uStack_38 = 1;
+  uVar1 = FUN_ram_4ff483cc();
+  FUN_ram_4ff482a8(3,"os_wrapper_esp","I (%lu) %s: GPIO [%d] configuring as Interrupt\n",uVar1,
+                   "os_wrapper_esp",param_2);
+  iVar2 = FUN_ram_481851f2(&local_40);
+  if (iVar2 != 0) {
+    FUN_ram_4ff3a4ac(iVar2,"./build-p2303-v32-c5/p4_overlays/port_esp_hosted_host_os.c",0x2e8,
+                     "hosted_setup_gpio_interrupt","gpio_config(&new_gpio_io_conf)");
+  }
+  if (DAT_ram_4ff733ec == '\0') {
+    FUN_ram_481859f8(0);
+    DAT_ram_4ff733ec = '\x01';
+  }
+  FUN_ram_4818574e(param_2);
+  iVar2 = FUN_ram_48185606(param_2,param_4,param_5);
+  if (iVar2 != 0) {
+    FUN_ram_4ff3a4ac(iVar2,"./build-p2303-v32-c5/p4_overlays/port_esp_hosted_host_os.c",0x2f0,
+                     "hosted_setup_gpio_interrupt","gpio_isr_handler_add(gpio_num, fn, arg)");
+  }
+  iVar2 = FUN_ram_48184842(param_2,param_3);
+  if (iVar2 == 0) {
+    iVar3 = FUN_ram_481849ac();
+    if (iVar3 != 0) {
+      FUN_ram_4ff3a4ac(iVar3,"./build-p2303-v32-c5/p4_overlays/port_esp_hosted_host_os.c",0x2f8,
+                       "hosted_setup_gpio_interrupt","gpio_intr_enable(gpio_num)");
+    }
+  }
+  else {
+    FUN_ram_4818574e(param_2);
+  }
+  return iVar2;
+}
+
+

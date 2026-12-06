@@ -1,0 +1,56 @@
+{
+  "entry": "0x4ff203ce",
+  "architecture": "RV32 little-endian with compressed instructions",
+  "ota_sha256": "380cebf6a3793a2388e937d6f39688cdd5a640f6ee0b6cc8e7c7060f0d4939eb",
+  "segments": [
+    {
+      "file": "segment-0-0x48210020.bin",
+      "offset": "0x20",
+      "address": "0x48210020",
+      "length": 660692
+    },
+    {
+      "file": "segment-1-0x30100000.bin",
+      "offset": "0xa14fc",
+      "address": "0x30100000",
+      "length": 500
+    },
+    {
+      "file": "segment-2-0x30100200.bin",
+      "offset": "0xa16f8",
+      "address": "0x30100200",
+      "length": 72
+    },
+    {
+      "file": "segment-3-0x4ff20000.bin",
+      "offset": "0xa1748",
+      "address": "0x4ff20000",
+      "length": 59600
+    },
+    {
+      "file": "segment-4-0x48000020.bin",
+      "offset": "0xb0020",
+      "address": "0x48000020",
+      "length": 2129760
+    },
+    {
+      "file": "segment-5-0x4ff2e8d0.bin",
+      "offset": "0x2b7f88",
+      "address": "0x4ff2e8d0",
+      "length": 117564
+    },
+    {
+      "file": "segment-6-0x4ff4b480.bin",
+      "offset": "0x2d4acc",
+      "address": "0x4ff4b480",
+      "length": 69024
+    }
+  ],
+  "identical_ota_offsets_in_lineflash": [
+    "0x10000"
+  ],
+  "web_asset": {
+    "offset": "0x491cc",
+    "decoded_bytes": 1045182
+  }
+}

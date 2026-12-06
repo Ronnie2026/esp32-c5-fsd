@@ -1,0 +1,65 @@
+route	original_registration_selector	original_handler	rebuilt_registration
+/			GET dashboard_handler
+/ambient_config	0xff	0x4814157a	
+/ap_features/config	1	0x4816bc54	
+/ap_features/save	3	0x4816b536	
+/api/assist-mode/config	0xff	0x4816812e	
+/api/seat/scenes	0xff	0x4813e494	
+/api/v14-activation-mode/config	0xff	0x4816c4a2	
+/api/vehicle-protocol/config	0xff	0x48149ea8	
+/api/vin-broadcast	0xff	0x4809c90e	
+/api/voice/config	0xff	0x4813d894	
+/can_diag	1	0x4809f768	
+/can_hot_ids	1	0x480ee4a6	
+/can_pin_layout	0xff	0x48145b12	
+/config	0xff	0x4814e8a0	
+/config/ble_obstacle	3	0x4813c380	
+/config/uss_radar	0xff	0x4813ce32	
+/coredump.bin	1	0x480d3646	
+/coredump/info	1	0x480d39f0	GET board_coredump_info
+/driver_profiles	0xff	0x481672f6	
+/factory-reset	3	0x48175340	POST management_factory_reset_submit
+/factory-reset/status	1	0x480d2d54	GET management_factory_reset_status
+/fsd_activation/config	0xff	0x480d7174	
+/fsd_auto_start/master	3	0x4813a79c	
+/gateway/config	0xff	0x480e6a52	
+/gateway/status	1	0x480e5f10	
+/health	1	0x480f0cde	GET web_management_health
+/onboarding/complete	3	0x480af3f2	POST management_onboarding_complete
+/onboarding/status	1	0x480afbbc	GET management_onboarding_status
+/online/connectivity_check.txt	0xff	0x480d638a	
+/online/status.html	0xff	0x480d638a	
+/ota/cancel	3	0x48146f5e	POST firmware_upload_cancel
+/ota/online/check	3	0x48086a3c	POST firmware_online_check_handler
+/ota/online/install	3	0x480b6f4a	
+/ota/online/madrid	3	0x48086a36	
+/ota/online/status	1	0x480e9a66	GET firmware_online_status_handler
+/ota/slot	0xff	0x48146524	GET firmware_ota_slot_handler, POST firmware_ota_switch_handler
+/ota/start	3	0x48145142	POST firmware_upload_start
+/ota/status	1	0x480e4cae	GET firmware_ota_status_handler
+/ota/upload	3	0x481475d0	POST firmware_upload_receive
+/rear_fog/config	0xff	0x4813f878	
+/rear_fog/runtime	3	0x4814b73a	
+/reboot	3	0x48147258	POST management_restart_handler
+/rec_clear	3	0x48087666	
+/rec_download	1	0x480881a6	
+/rec_start	3	0x48143aa4	
+/rec_status	1	0x48086f38	
+/rec_stop	3	0x4814397c	
+/runtime_status	1	0x48153a46	
+/save	3	0x4813b5ba	
+/seat_action	3	0x4814aec8	
+/speed_target/config	1	0x48148bcc	
+/speed_target/save	3	0x48148364	
+/status	1	0x480ee2a4	
+/status_fast	1	0x480864ee	GET status_fast_handler
+/system_status	1	0x480a319e	GET board_diagnostics_handler
+/torque_nag/status	1	0x480879a0	
+/web_metrics	1	0x48088658	GET web_metrics_handler
+/wifi/ap-auto-off	3	0x4813a3d6	POST management_network_set_ap_auto_off
+/wifi/ap-config	3	0x4813b970	POST wifi_provisioning_ap_config
+/wifi/connect	3	0x4813bd2e	POST wifi_provisioning_save
+/wifi/disconnect	3	0x4813a0cc	POST wifi_provisioning_disconnect
+/wifi/forget	3	0x4813ad36	POST wifi_provisioning_forget
+/wifi/scan	3	0x48088f28	POST wifi_scan_request
+/wifi/status	1	0x48084f4e	GET management_network_status_handler
