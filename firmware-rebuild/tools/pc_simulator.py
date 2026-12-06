@@ -186,6 +186,7 @@ class SimulatorState:
         self.request_count = 0
         self.onboarding_completed = True
         self.pin_layout = "A"
+        self.can_tx_allowed = True
         self.factory_reset_count = 0
 
         self.wifi = {
@@ -595,7 +596,19 @@ class SimulatorHandler(BaseHTTPRequestHandler):
                 return
 
             if path == "/api/can/telemetry":
-                self._send_json(200, SIM.telemetry)
+                self._send_json(200, {**SIM.telemetry, "canTxAllowed": SIM.can_tx_allowed})
+                return
+
+            if path == "/api/can/tx-switch":
+                self._send_json(
+                    200,
+                    {
+                        "ok": True,
+                        "canTxAllowed": SIM.can_tx_allowed,
+                        "mode": "normal" if SIM.can_tx_allowed else "listen-only",
+                        "quiesced": False,
+                    },
+                )
                 return
 
             if path == "/torque_nag/status":
@@ -648,6 +661,20 @@ class SimulatorHandler(BaseHTTPRequestHandler):
 
         with SIM.lock:
             SIM.request_count += 1
+
+            if path == "/api/can/tx-switch":
+                val = str(body.get("enabled", "1")).lower()
+                SIM.can_tx_allowed = val in ("1", "true", "on")
+                self._send_json(
+                    200,
+                    {
+                        "ok": True,
+                        "canTxAllowed": SIM.can_tx_allowed,
+                        "mode": "normal" if SIM.can_tx_allowed else "listen-only",
+                        "quiesced": False,
+                    },
+                )
+                return
 
             if path == "/sim/inject":
                 if "gear" in body and body["gear"] in ("P", "R", "N", "D"):

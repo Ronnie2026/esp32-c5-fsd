@@ -18,6 +18,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
 #include "freertos/task.h"
+#include "management_auth.h"
 #include "management_network.h"
 #include "nvs.h"
 #include "station_uplink.h"
@@ -91,6 +92,11 @@ static uint8_t active_layout = 0; // 0=A, 1=B, 2=C
 static bool quiesced = false;
 static bool can_ready = false;
 static bool auto_detected = false;
+#ifdef CONFIG_P4_ALLOW_UNVERIFIED_CAN_TX
+static bool tx_enabled_runtime = true;
+#else
+static bool tx_enabled_runtime = false;
+#endif
 
 #define MAX_RX_TAPS 4
 static can_rx_tap_cb_t rx_taps[MAX_RX_TAPS] = {NULL};
@@ -387,22 +393,13 @@ static void can_rt_task(void *arg)
 
 esp_err_t can_bus_transmit(uint8_t bus, uint32_t id, bool ide, const uint8_t *data, uint8_t dlc, int timeout_ms)
 {
-#ifndef CONFIG_P4_ALLOW_UNVERIFIED_CAN_TX
-    (void)bus;
-    (void)id;
-    (void)ide;
-    (void)data;
-    (void)dlc;
-    (void)timeout_ms;
-    return ESP_ERR_NOT_SUPPORTED;
-#else
     if (quiesced || bus >= CAN_BUS_COUNT || dlc > 8 || (dlc > 0 && data == NULL)) {
         return ESP_ERR_INVALID_ARG;
     }
     if (!buses[bus].installed || !buses[bus].running || rt_tx_queue == NULL) {
         return ESP_ERR_INVALID_STATE;
     }
-    if (buses[bus].listen_only) {
+    if (!tx_enabled_runtime || buses[bus].listen_only) {
         return ESP_ERR_NOT_SUPPORTED;
     }
     can_rt_tx_item_t item = {
@@ -415,7 +412,6 @@ esp_err_t can_bus_transmit(uint8_t bus, uint32_t id, bool ide, const uint8_t *da
     if (dlc > 0) memcpy(item.data, data, dlc);
     TickType_t ticks = timeout_ms < 0 ? portMAX_DELAY : pdMS_TO_TICKS(timeout_ms);
     return xQueueSend(rt_tx_queue, &item, ticks) == pdTRUE ? ESP_OK : ESP_ERR_TIMEOUT;
-#endif
 }
 
 static bool probe_auto_layout(uint8_t *detected_out)
@@ -450,11 +446,14 @@ void can_bus_init(void)
         if (nvs_get_u8(h, "layout", &val) == ESP_OK && val < 4) {
             stored_layout = val;
         }
+        uint8_t tx_val = 0;
+        if (nvs_get_u8(h, "tx_enabled", &tx_val) == ESP_OK) {
+            tx_enabled_runtime = (tx_val != 0);
+        }
         nvs_close(h);
     }
     rt_tx_queue = xQueueCreate(32, sizeof(can_rt_tx_item_t));
 
-    bool listen_only = true;
     if (stored_layout == 2) {
         uint8_t detected = 0;
         if (probe_auto_layout(&detected)) {
@@ -468,11 +467,7 @@ void can_bus_init(void)
         auto_detected = false;
         active_layout = resolve_active_layout(stored_layout);
     }
-#ifdef CONFIG_P4_ALLOW_UNVERIFIED_CAN_TX
-    if (stored_layout != 2 || auto_detected) {
-        listen_only = false;
-    }
-#endif
+    bool listen_only = (!tx_enabled_runtime) || (stored_layout == 2 && !auto_detected);
 
     can_ready = install_and_start_buses(active_layout, listen_only);
     xTaskCreatePinnedToCore(can_rt_task, "can_rt", 4096, NULL, 6, NULL, 1);
@@ -499,11 +494,7 @@ bool can_bus_restore(void)
     if (!quiesced && can_ready) return true;
     uninstall_all_buses();
     active_layout = resolve_active_layout(stored_layout);
-#ifndef CONFIG_P4_ALLOW_UNVERIFIED_CAN_TX
-    bool listen_only = true;
-#else
-    bool listen_only = (stored_layout == 2 && !auto_detected);
-#endif
+    bool listen_only = (!tx_enabled_runtime) || (stored_layout == 2 && !auto_detected);
     can_ready = install_and_start_buses(active_layout, listen_only);
     quiesced = false;
     return can_ready;
@@ -527,11 +518,7 @@ uint32_t can_bus_generation(uint8_t bus)
 
 bool can_bus_tx_allowed(void)
 {
-#ifdef CONFIG_P4_ALLOW_UNVERIFIED_CAN_TX
-    return true;
-#else
-    return false;
-#endif
+    return tx_enabled_runtime;
 }
 
 static esp_err_t send_json(httpd_req_t *request, const char *status, const char *body)
@@ -788,5 +775,53 @@ esp_err_t can_runtime_status_handler(httpd_req_t *request)
         can_ready ? "true" : "false", quiesced ? "true" : "false",
         free_internal, min_internal, free_psram,
         rt.core0_tenths, rt.core1_tenths, rt.task_count);
+    return send_json(request, "200 OK", body);
+}
+
+esp_err_t can_tx_switch_handler(httpd_req_t *request)
+{
+    if (request->method == HTTP_POST) {
+        if (!management_request_is_local(request)) {
+            return send_json(request, "403 Forbidden", "{\"ok\":false,\"error\":\"unexpected_origin\"}");
+        }
+        if (!management_auth_is_authenticated(request)) {
+            return send_json(request, "401 Unauthorized", "{\"ok\":false,\"error\":\"auth_required\"}");
+        }
+        char params[128] = {0}, val_str[16] = {0};
+        if (request->content_len > 0 && request->content_len < sizeof(params)) {
+            int r = httpd_req_recv(request, params, request->content_len);
+            if (r <= 0) {
+                return send_json(request, "400 Bad Request", "{\"ok\":false,\"error\":\"invalid_request\"}");
+            }
+            params[r] = '\0';
+        } else if (httpd_req_get_url_query_len(request) > 0 &&
+                   httpd_req_get_url_query_len(request) < sizeof(params)) {
+            httpd_req_get_url_query_str(request, params, sizeof(params));
+        }
+        if (httpd_query_key_value(params, "enabled", val_str, sizeof(val_str)) != ESP_OK) {
+            return send_json(request, "400 Bad Request", "{\"ok\":false,\"error\":\"missing_enabled\"}");
+        }
+        bool next_tx = (strcmp(val_str, "1") == 0 || strcmp(val_str, "true") == 0 || strcmp(val_str, "on") == 0);
+        nvs_handle_t h;
+        if (nvs_open(CAN_NVS_NS, NVS_READWRITE, &h) == ESP_OK) {
+            nvs_set_u8(h, "tx_enabled", next_tx ? 1 : 0);
+            nvs_commit(h);
+            nvs_close(h);
+        }
+        tx_enabled_runtime = next_tx;
+        if (!quiesced) {
+            uninstall_all_buses();
+            bool listen_only = (!tx_enabled_runtime) || (stored_layout == 2 && !auto_detected);
+            can_ready = install_and_start_buses(active_layout, listen_only);
+        }
+    }
+
+    bool listen_only = (!tx_enabled_runtime) || (stored_layout == 2 && !auto_detected);
+    char body[160];
+    snprintf(body, sizeof(body),
+             "{\"ok\":true,\"canTxAllowed\":%s,\"mode\":\"%s\",\"quiesced\":%s}",
+             tx_enabled_runtime ? "true" : "false",
+             listen_only ? "listen-only" : "normal",
+             quiesced ? "true" : "false");
     return send_json(request, "200 OK", body);
 }

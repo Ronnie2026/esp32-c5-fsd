@@ -1,22 +1,23 @@
 # ESP32-P4 固件重建
 
 > [!WARNING]
-> **当前版本 `v0.51.0` 仅用于桌面/台架联调与只读 CAN 分析研究，严禁直接刷入实车控车使用。**
+> **当前版本 `v0.52.0` 已接入运行时 CAN 发送开关（默认开启，可在线一键切换只读/发送），但尚未复原原版全部主动控制闭环，实机验证前切勿直接用于实车控制。**
 > 完整安全与反编译缺漏审计（原版 `P2.3.0.3` 与重建版对比）请见根目录 [../README.md](../README.md)。
 
-## 当前状态与工程结构（v0.51.0）
+## 当前状态与工程结构（v0.52.0）
 
-- **最新归档基线**：`artifacts/0.51.0/`（基于 ESP-IDF `6.1.1`，目标 `ESP32-P4 rev 3.1` / `16 MiB Flash`，与 `../reference-firmware/` 中的参考分区表逐字节一致）。
+- **最新归档基线**：`artifacts/0.52.0/`（基于 ESP-IDF `6.1.1`，目标 `ESP32-P4 rev 3.1` / `16 MiB Flash`，与 `../reference-firmware/` 中的参考分区表逐字节一致）。
+- **运行时 CAN 发送开关（`v0.52.0`）**：`sdkconfig.defaults` 与 `Kconfig.projbuild` 默认开启 `CONFIG_P4_ALLOW_UNVERIFIED_CAN_TX=y`，同时提供 [dashboard.html](main/dashboard.html) 网页开关与 `GET/POST /api/can/tx-switch`（NVS `p4_can/tx_enabled` 持久化），无需重编即可实时切换 `normal`（允许发送）与 `listen-only`（纯只读监听）。
 - **Ghidra 1:1 对齐（`v0.48.0`–`v0.51.0`）**：
-  - 对照 `../analysis-P2.3.0.3/can-and-auth-decompile.txt`（`FUN_ram_4815910c`、`FUN_ram_4805803c`、`FUN_ram_4811f5c2`、`FUN_ram_48128e64`），在 `can_bus.c` 增加总线代际计数 `can_bus_generation()` 与 Kconfig 开关 `CONFIG_P4_ALLOW_UNVERIFIED_CAN_TX`（默认 `n`）；在 `tesla_can.c` 1:1 对齐 **`0x118`、`0x31A`、`0x273`、`0x3F5`、`0x399`、`0x3A1`、`0x389`、`0x2BA`、`0x293`、`0x286`** 的校验和、标志位与时效保护。
+  - 对照 `../analysis-P2.3.0.3/can-and-auth-decompile.txt`（`FUN_ram_4815910c`、`FUN_ram_4805803c`、`FUN_ram_4811f5c2`、`FUN_ram_48128e64`），在 `can_bus.c` 增加总线代际计数 `can_bus_generation()`；在 `tesla_can.c` 1:1 对齐 **`0x118`、`0x31A`、`0x273`、`0x3F5`、`0x399`、`0x3A1`、`0x389`、`0x2BA`、`0x293`、`0x286`** 的校验和、标志位与时效保护。
   - 补齐 `GET /coredump.bin` 与 Captive Portal 路由，对照 `handlers-batch2-decompile.txt` 新增 [management_auth.c](main/management_auth.c)（`/auth/*`、`/ota/authorize*`）与 [management_cloud.c](main/management_cloud.c)（`/management/status`、`/reboot/status`、`/fsd_records/*`、`/api/dnd/seat-alert`、`/cloud/*`），使 `route-inventory.tsv`（`64/64`）与原版 `.rodata`（`65/65`）路由覆盖均达 **100%**。
 - **安全开关说明**：在 [Kconfig.projbuild](main/Kconfig.projbuild) 的 `CAN bus safety` 菜单下提供 `CONFIG_P4_ALLOW_UNVERIFIED_CAN_TX`（默认 `n`），关闭时强制锁定 `TWAI listen-only` 模式并禁用 `can_bus_transmit()` 与 `/api/can-experiment/start`（返回 `403 can_tx_locked_listen_only`）。
 - **PC 无硬件调试模拟器**：新增 [pc_simulator.py](tools/pc_simulator.py)，可在本机启动 `http://127.0.0.1:8080/`（加载 `main/dashboard.html`）与 `http://127.0.0.1:8080/sim`（CAN 帧注入控制台）。
 - **核心目录**：
-  - `main/`：共 `33` 个 C 源文件与头文件，累计注册 `112` 个方法+URI 句柄（`94` 条独立路径），涵盖管理/鉴权/云端状态/诊断/OTA/Wi-Fi、3 路 TWAI CAN 驱动（`can_bus.c`）、PSRAM 录制器（`can_recorder.c`）、被动遥测解码（`tesla_can.c`）、CAN 实验接口（`can_experiment.c`）以及车控/座舱配置骨架（`vehicle_protocol.c`、`vehicle_features.c`、`vehicle_cabin.c`）。
+  - `main/`：共 `33` 个 C 源文件与头文件，累计注册 `114` 个方法+URI 句柄（`95` 条独立路径），涵盖管理/鉴权/云端状态/诊断/OTA/Wi-Fi、3 路 TWAI CAN 驱动（`can_bus.c` 含 `/api/can/tx-switch`）、PSRAM 录制器（`can_recorder.c`）、被动遥测解码（`tesla_can.c`）、CAN 实验接口（`can_experiment.c`）以及车控/座舱配置骨架（`vehicle_protocol.c`、`vehicle_features.c`、`vehicle_cabin.c`）。
   - `tools/`：[build-p4.ps1](tools/build-p4.ps1)、[pc_simulator.py](tools/pc_simulator.py)、[verify_ota_manifest.py](tools/verify_ota_manifest.py)。
   - `../reference-firmware/`：原版 `LineFlash` 与 `OTA` 参考样本；`../analysis-P2.3.0.3/`：Ghidra 逆向工程库与反编译导出记录。
-- **已知安全边界**：`vehicle_*` 与 `/cloud/*` 尚未实现原版 CAN 发送控制闭环、云端上行与 BLE/音频驱动；`can_bus.c` 与 `can_experiment.c` 现已在编译期硬锁定为只读监听（Listen-Only），剩余底层 CAN TX 编码差异详查根目录审计表。
+- **已知安全边界**：`vehicle_*` 与 `/cloud/*` 尚未实现原版 CAN 发送控制闭环、云端上行与 BLE/音频驱动；`can_bus.c` 默认通过 `tx_enabled_runtime` 允许发帧但仍支持通过网页开关随时切回 `listen-only`，剩余底层 CAN TX 编码差异详查根目录审计表。
 
 ---
 

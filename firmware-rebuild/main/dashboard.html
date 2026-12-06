@@ -65,6 +65,18 @@
       </dl>
       <noscript>启用 JavaScript 后可查看实时状态。</noscript>
     </section>
+    <section aria-labelledby="can-tx-title">
+      <header>
+        <h2 id="can-tx-title">CAN 发送开关</h2>
+        <p id="can-tx-status" role="status">正在读取</p>
+      </header>
+      <dl>
+        <div><dt>当前 CAN 模式</dt><dd id="can-tx-mode">—</dd></div>
+      </dl>
+      <div class="wifi-actions">
+        <button id="can-tx-toggle" type="button" disabled>读取中...</button>
+      </div>
+    </section>
     <section id="onboarding" aria-labelledby="onboarding-title" hidden>
       <h2 id="onboarding-title">首次设置</h2>
       <p id="onboarding-message" role="status"></p>
@@ -1140,6 +1152,40 @@
     pollStatus("/status_fast", 5000, "connection", renderStatus);
     pollStatus("/system_status", 10000, "diagnostics-connection", renderDiagnostics);
     const refreshWifi = pollStatus("/wifi/status", 2000, "wifi-status", renderWifi);
+
+    const canTxStatus = document.getElementById("can-tx-status");
+    const canTxMode = document.getElementById("can-tx-mode");
+    const canTxToggle = document.getElementById("can-tx-toggle");
+    let canTxEnabled = true;
+    async function refreshCanTxSwitch() {
+      try {
+        const res = await fetchStatus("/api/can/tx-switch");
+        canTxEnabled = res.canTxAllowed === true;
+        canTxStatus.textContent = canTxEnabled ? "已允许主动发帧" : "已锁定纯只读监听";
+        canTxStatus.className = "status-ready";
+        canTxMode.textContent = (res.mode || (canTxEnabled ? "normal" : "listen-only")) + (res.quiesced ? "（已静默）" : "");
+        canTxToggle.textContent = canTxEnabled ? "关闭发送（切回只读 Listen-Only）" : "开启发送（切回正常 Normal 模式）";
+        canTxToggle.disabled = false;
+      } catch {
+        canTxStatus.textContent = "读取失败";
+        canTxStatus.className = "status-error";
+        canTxToggle.disabled = true;
+      }
+    }
+    canTxToggle.addEventListener("click", async () => {
+      canTxToggle.disabled = true;
+      const next = canTxEnabled ? "0" : "1";
+      try {
+        await fetch("/api/can/tx-switch", {
+          method: "POST",
+          headers: {"Content-Type": "application/x-www-form-urlencoded"},
+          body: "enabled=" + next
+        });
+      } finally {
+        await refreshCanTxSwitch();
+      }
+    });
+    refreshCanTxSwitch();
   </script>
 </body>
 </html>

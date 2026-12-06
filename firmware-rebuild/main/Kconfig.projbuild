@@ -34,11 +34,11 @@ endmenu
 
 menu "CAN bus safety"
     config P4_ALLOW_UNVERIFIED_CAN_TX
-        bool "Allow CAN normal mode and active TX (BENCH TESTING ONLY)"
-        default n
+        bool "Default-enable CAN normal mode and active TX on first boot"
+        default y
         help
-            Keep disabled (default) to force all three TWAI buses into passive
-            listen-only mode and block can_bus_transmit() / /api/can-experiment/start.
-            Enable only on an isolated bench after verifying CAN TX frames and
-            interlocks against the reference P2.3.0.3 binary.
+            Sets the initial default for the runtime CAN TX switch when no setting
+            is stored in NVS (p4_can/tx_enabled). The user can toggle active CAN TX
+            vs passive listen-only at any time via GET/POST /api/can/tx-switch or the
+            dashboard UI without rebuilding.
 endmenu

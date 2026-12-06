@@ -307,6 +307,8 @@ void app_main(void)
         {.uri = "/online/connectivity_check.txt", .method = HTTP_GET, .handler = online_connectivity_check_handler},
         {.uri = "/online/status.html", .method = HTTP_GET, .handler = online_status_html_handler},
         {.uri = "/api/can/telemetry", .method = HTTP_GET, .handler = tesla_can_telemetry_handler},
+        {.uri = "/api/can/tx-switch", .method = HTTP_GET, .handler = can_tx_switch_handler},
+        {.uri = "/api/can/tx-switch", .method = HTTP_POST, .handler = can_tx_switch_handler},
         {.uri = "/autopark/status", .method = HTTP_GET, .handler = autopark_status_handler},
         {.uri = "/autopark/control", .method = HTTP_POST, .handler = autopark_control_handler},
     };
