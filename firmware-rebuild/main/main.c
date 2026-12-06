@@ -23,6 +23,7 @@
 #include "firmware_slots.h"
 #include "firmware_upload.h"
 #include "hosted_diagnostics.h"
+#include "management_auth.h"
 #include "management_network.h"
 #include "management_factory_reset.h"
 #include "management_onboarding.h"
@@ -75,6 +76,7 @@ void app_main(void)
     board_temperature_init();
     board_runtime_start();
     wifi_provisioning_migrate();
+    management_auth_init();
     can_bus_init();
     can_recorder_init();
     vehicle_protocol_init();
@@ -103,7 +105,7 @@ void app_main(void)
     config.if_name = &management_interface;
     config.open_fn = web_metrics_open_session;
     config.stack_size = 6144;
-    config.max_uri_handlers = 112;
+    config.max_uri_handlers = 128;
     ESP_ERROR_CHECK(httpd_start(&server, &config));
     management_network_start_ap_auto_off(server);
 
@@ -131,6 +133,12 @@ void app_main(void)
         {.uri = "/ota/online/check", .method = HTTP_POST, .handler = firmware_online_check_handler},
         {.uri = "/ota/online/madrid", .method = HTTP_POST, .handler = firmware_online_madrid_handler},
         {.uri = "/ota/online/install", .method = HTTP_POST, .handler = firmware_online_install_handler},
+        {.uri = "/auth/login", .method = HTTP_POST, .handler = management_auth_login_handler},
+        {.uri = "/auth/status", .method = HTTP_GET, .handler = management_auth_status_handler},
+        {.uri = "/api/auth/settings", .method = HTTP_GET, .handler = management_auth_settings_handler},
+        {.uri = "/api/auth/settings", .method = HTTP_POST, .handler = management_auth_settings_handler},
+        {.uri = "/ota/authorize", .method = HTTP_POST, .handler = management_ota_authorize_handler},
+        {.uri = "/ota/authorize/status", .method = HTTP_GET, .handler = management_ota_authorize_status_handler},
     };
     for (size_t i = 0; i < sizeof(web_routes) / sizeof(web_routes[0]); ++i) {
         ESP_ERROR_CHECK(httpd_register_uri_handler(server, &web_routes[i]));
@@ -285,6 +293,8 @@ void app_main(void)
         {.uri = "/online/connectivity_check.txt", .method = HTTP_GET, .handler = online_connectivity_check_handler},
         {.uri = "/online/status.html", .method = HTTP_GET, .handler = online_status_html_handler},
         {.uri = "/api/can/telemetry", .method = HTTP_GET, .handler = tesla_can_telemetry_handler},
+        {.uri = "/autopark/status", .method = HTTP_GET, .handler = autopark_status_handler},
+        {.uri = "/autopark/control", .method = HTTP_POST, .handler = autopark_control_handler},
     };
     for (size_t i = 0; i < sizeof(can_routes) / sizeof(can_routes[0]); i++) {
         ESP_ERROR_CHECK(httpd_register_uri_handler(server, &can_routes[i]));

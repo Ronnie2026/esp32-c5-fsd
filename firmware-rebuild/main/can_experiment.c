@@ -36,6 +36,7 @@ static uint32_t next_preset_id = 1;
 static bool exp_ready = false;
 static bool listening = false;
 static bool source_confirmed = false;
+static uint32_t confirmed_generation = 0;
 static bool running = false;
 static uint8_t active_bus = 0;
 static uint32_t active_can_id = 0;
@@ -169,16 +170,16 @@ esp_err_t can_experiment_status_handler(httpd_req_t *request)
     taskENTER_CRITICAL(&exp_lock);
     bool l = listening, s = source_confirmed, r = running;
     uint8_t b = active_bus, d = active_dlc;
-    uint32_t cid = active_can_id, per = active_period_ms, sent = tx_sent_count;
+    uint32_t cid = active_can_id, per = active_period_ms, sent = tx_sent_count, cgen = confirmed_generation;
     taskEXIT_CRITICAL(&exp_lock);
 
-    char body[320];
+    char body[360];
     snprintf(body, sizeof(body),
         "{\"ok\":true,\"ready\":%s,\"quiesced\":%s,\"listening\":%s,"
-        "\"sourceConfirmed\":%s,\"running\":%s,\"bus\":%u,\"canId\":%lu,"
+        "\"sourceConfirmed\":%s,\"confirmedGeneration\":%lu,\"running\":%s,\"bus\":%u,\"canId\":%lu,"
         "\"dlc\":%u,\"periodMs\":%lu,\"txCount\":%lu}",
         exp_ready ? "true" : "false", can_bus_is_quiesced() ? "true" : "false",
-        l ? "true" : "false", s ? "true" : "false", r ? "true" : "false",
+        l ? "true" : "false", s ? "true" : "false", (unsigned long)cgen, r ? "true" : "false",
         (unsigned)b, (unsigned long)cid, (unsigned)d, (unsigned long)per, (unsigned long)sent);
     return send_json(request, "200 OK", body);
 }
@@ -277,6 +278,8 @@ esp_err_t can_experiment_source_confirm_handler(httpd_req_t *request)
     if (!check_exp_write(request)) return ESP_OK;
     taskENTER_CRITICAL(&exp_lock);
     source_confirmed = true;
+    confirmed_generation++;
+    if (confirmed_generation == 0) confirmed_generation = 1;
     taskEXIT_CRITICAL(&exp_lock);
     return can_experiment_status_handler(request);
 }
@@ -312,6 +315,20 @@ esp_err_t can_experiment_validate_handler(httpd_req_t *request)
 esp_err_t can_experiment_start_handler(httpd_req_t *request)
 {
     if (!check_exp_write(request)) return ESP_OK;
+    char params[128], gen_str[24] = {0};
+    if (!read_params(request, params, sizeof(params)) ||
+        httpd_query_key_value(params, "confirmedGeneration", gen_str, sizeof(gen_str)) != ESP_OK) {
+        return send_json(request, "400 Bad Request", "{\"ok\":false,\"error\":\"generation_required\"}");
+    }
+    char *endp = NULL;
+    unsigned long req_gen = strtoul(gen_str, &endp, 10);
+    taskENTER_CRITICAL(&exp_lock);
+    uint32_t cur_gen = confirmed_generation;
+    bool confirmed = source_confirmed;
+    taskEXIT_CRITICAL(&exp_lock);
+    if (endp == gen_str || *endp != '\0' || !confirmed || cur_gen == 0 || req_gen != cur_gen) {
+        return send_json(request, "409 Conflict", "{\"ok\":false,\"error\":\"generation_mismatch\"}");
+    }
 #ifndef CONFIG_P4_ALLOW_UNVERIFIED_CAN_TX
     return send_json(request, "403 Forbidden", "{\"ok\":false,\"error\":\"can_tx_locked_listen_only\"}");
 #else

@@ -8,6 +8,7 @@
 #include "sdkconfig.h"
 
 #if CONFIG_ESP_COREDUMP_ENABLE_TO_FLASH
+#include "esp_app_desc.h"
 #include "esp_core_dump.h"
 #include "esp_partition.h"
 #include "psa/crypto.h"
@@ -160,9 +161,23 @@ esp_err_t board_coredump_download_handler(httpd_req_t *request)
         return httpd_resp_send_err(request, HTTPD_500_INTERNAL_SERVER_ERROR, "No memory for coredump");
     }
 
+    char elf_hex[65] = "";
+    const esp_app_desc_t *desc = esp_app_get_description();
+    if (desc != NULL) {
+        for (size_t i = 0; i < sizeof(desc->app_elf_sha256); ++i) {
+            snprintf(elf_hex + i * 2, 3, "%02x", (unsigned)desc->app_elf_sha256[i]);
+        }
+    }
+
     httpd_resp_set_type(request, "application/octet-stream");
     httpd_resp_set_hdr(request, "Content-Disposition", "attachment; filename=\"coredump.bin\"");
     httpd_resp_set_hdr(request, "Cache-Control", "no-store");
+    httpd_resp_set_hdr(request, "X-Firmware-Version", "P2.3.0.3");
+    httpd_resp_set_hdr(request, "X-Diagnostic-Boot-Session", board_boot_session_id());
+    httpd_resp_set_hdr(request, "X-Core-Dump-SHA256", sha256);
+    if (elf_hex[0] != '\0') {
+        httpd_resp_set_hdr(request, "X-App-ELF-SHA256", elf_hex);
+    }
 
     esp_err_t err = ESP_OK;
     for (size_t offset = 0; offset < size; ) {

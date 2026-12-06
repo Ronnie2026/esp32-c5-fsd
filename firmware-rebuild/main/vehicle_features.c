@@ -4,10 +4,13 @@
 #include <stdlib.h>
 #include <string.h>
 #include "esp_log.h"
+#include "esp_timer.h"
+#include "can_bus.h"
 #include "firmware_online_status.h"
 #include "firmware_upload.h"
 #include "management_network.h"
 #include "nvs.h"
+#include "tesla_can.h"
 
 #define TAG "veh_feat"
 #define FEAT_NVS_NS "p4_features"
@@ -340,13 +343,48 @@ esp_err_t rear_fog_runtime_handler(httpd_req_t *request)
 esp_err_t torque_nag_status_handler(httpd_req_t *request)
 {
     (void)request;
-    char body[320];
+    tesla_can_state_t s = tesla_can_snapshot();
+    int64_t now_us = esp_timer_get_time();
+    uint32_t das_age_ms = s.last_frame_us > 0 ? (uint32_t)((now_us - s.last_frame_us) / 1000) : 0;
+    bool das_seen = s.id_399_count > 0;
+    bool das_fresh = s.last_frame_us > 0 && das_age_ms < 1000;
+    bool das_valid = s.id_399_csum_ok && das_fresh;
+    bool tx_allowed = can_bus_tx_allowed();
+    const char *block_reason = !tx_allowed ? "can-tx-locked"
+        : (!das_seen ? "das-missing" : (!das_fresh ? "das-stale" : (!s.id_399_csum_ok ? "das-state" : "ready")));
+
+    char body[420];
     snprintf(body, sizeof(body),
-        "{\"ok\":true,\"configuredEnabled\":false,\"effectiveEnabled\":false,"
-        "\"phase\":\"disabled\",\"blockReason\":\"disabled\","
-        "\"dasSeen\":false,\"dasValid\":false,\"dasFresh\":false,"
-        "\"dasAgeMs\":0,\"steeringAngleDeciDeg\":0,\"observedTorqueCentiNm\":0,\"targetTorqueCentiNm\":0}");
+        "{\"ok\":true,\"configuredEnabled\":false,\"effectiveEnabled\":false,\"canTxAllowed\":%s,"
+        "\"phase\":\"disabled\",\"blockReason\":\"%s\","
+        "\"dasSeen\":%s,\"dasValid\":%s,\"dasFresh\":%s,\"dasFrameCount\":%lu,"
+        "\"dasAgeMs\":%lu,\"steeringAngleDeciDeg\":0,\"observedTorqueCentiNm\":0,\"targetTorqueCentiNm\":0}",
+        tx_allowed ? "true" : "false", block_reason,
+        das_seen ? "true" : "false", das_valid ? "true" : "false", das_fresh ? "true" : "false",
+        (unsigned long)s.id_399_count, (unsigned long)das_age_ms);
     return send_json(request, "200 OK", body);
+}
+
+esp_err_t autopark_status_handler(httpd_req_t *request)
+{
+    (void)request;
+    tesla_can_state_t s = tesla_can_snapshot();
+    const char *st = s.id_399_count == 0 ? "Invalid" : (s.id_399_csum_ok ? "Ok" : "Stale");
+    char body[256];
+    snprintf(body, sizeof(body),
+        "{\"ok\":true,\"state\":\"%s\",\"canTxAllowed\":%s,\"gearValid\":%s,\"dasCsumOk\":%s,\"active\":false}",
+        st, can_bus_tx_allowed() ? "true" : "false",
+        s.gear_valid ? "true" : "false", s.id_399_csum_ok ? "true" : "false");
+    return send_json(request, "200 OK", body);
+}
+
+esp_err_t autopark_control_handler(httpd_req_t *request)
+{
+    if (!check_write_preconditions(request)) return ESP_OK;
+    if (!can_bus_tx_allowed()) {
+        return send_json(request, "403 Forbidden", "{\"ok\":false,\"error\":\"can_tx_locked_listen_only\"}");
+    }
+    return send_json(request, "501 Not Implemented", "{\"ok\":false,\"error\":\"autopark_tx_not_yet_implemented\"}");
 }
 
 esp_err_t ap_features_config_handler(httpd_req_t *request)

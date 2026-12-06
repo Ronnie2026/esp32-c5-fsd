@@ -18,5 +18,7 @@ esp_err_t rear_fog_runtime_handler(httpd_req_t *request);
 esp_err_t torque_nag_status_handler(httpd_req_t *request);
 esp_err_t ap_features_config_handler(httpd_req_t *request);
 esp_err_t ap_features_save_handler(httpd_req_t *request);
+esp_err_t autopark_status_handler(httpd_req_t *request);
+esp_err_t autopark_control_handler(httpd_req_t *request);
 
 #endif
