@@ -182,9 +182,11 @@ esp_err_t management_status_handler(httpd_req_t *request)
     bool busy = firmware_upload_busy() || firmware_online_busy();
     spiffs_storage_status_t sp = spiffs_storage_snapshot();
 
-    char body[384];
+    char body[480];
     snprintf(body, sizeof(body),
-             "{\"ok\":true,\"apRunning\":%s,\"staOnline\":%s,\"otaBusy\":%s,"
+             "{\"ok\":true,\"revision\":1,\"locked\":false,\"pending\":false,"
+             "\"reason\":\"none\",\"state\":\"unlocked\","
+             "\"apRunning\":%s,\"staOnline\":%s,\"otaBusy\":%s,"
              "\"canTxAllowed\":%s,\"bootSessionId\":\"%s\",\"uptimeSec\":%llu,"
              "\"spiffsMounted\":%s,\"spiffsUsedBytes\":%u,\"spiffsTotalBytes\":%u,"
              "\"fsdRecordTotal\":%lu,\"fsdRecordSubtotal\":%lu}",

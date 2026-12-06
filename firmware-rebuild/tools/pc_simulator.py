@@ -506,7 +506,11 @@ class SimulatorHandler(BaseHTTPRequestHandler):
                 return
 
             if path == "/onboarding/status":
-                self._send_json(200, {"completed": SIM.onboarding_completed})
+                self._send_json(200, {"ok": True, "completed": SIM.onboarding_completed, "choice": "later", "wifi_connected": True})
+                return
+
+            if path == "/auth/status":
+                self._send_json(200, {"ok": True, "authenticated": True, "authRequired": False})
                 return
 
             if path == "/factory-reset/status":
@@ -632,6 +636,11 @@ class SimulatorHandler(BaseHTTPRequestHandler):
                     200,
                     {
                         "ok": True,
+                        "revision": 1,
+                        "locked": False,
+                        "pending": False,
+                        "reason": "none",
+                        "state": "unlocked",
                         "apRunning": True,
                         "staOnline": True,
                         "otaBusy": False,
@@ -667,7 +676,7 @@ class SimulatorHandler(BaseHTTPRequestHandler):
                 return
 
             if path == "/device/identity":
-                self._send_json(200, {"ok": True, "deviceId": "SIM-P4-0001", "device_id": "SIM-P4-0001"})
+                self._send_json(200, {"ok": True, "deviceId": "aabbccddeeff0011", "device_id": "aabbccddeeff0011"})
                 return
 
             if path == "/driver_profiles":
