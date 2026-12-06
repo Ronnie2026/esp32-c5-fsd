@@ -612,7 +612,58 @@ class SimulatorHandler(BaseHTTPRequestHandler):
                 return
 
             if path == "/torque_nag/status":
-                self._send_json(200, {"nag_active": False, "torque_nm": SIM.telemetry["torque_nm"], "assist_ready": True})
+                self._send_json(
+                    200,
+                    {
+                        "ok": True,
+                        "nag_active": False,
+                        "torque_nm": SIM.telemetry["torque_nm"],
+                        "assist_ready": True,
+                        "controlArmed": SIM.can_tx_allowed and SIM.telemetry["gear"] == "D",
+                        "controlBlockReason": "armed" if (SIM.can_tx_allowed and SIM.telemetry["gear"] == "D") else ("tx_disabled_listen_only" if not SIM.can_tx_allowed else "not_in_drive"),
+                        "periodicTxCount": 0,
+                        "helperTxCount": 0,
+                    },
+                )
+                return
+
+            if path == "/management/status":
+                self._send_json(
+                    200,
+                    {
+                        "ok": True,
+                        "apRunning": True,
+                        "staOnline": True,
+                        "otaBusy": False,
+                        "canTxAllowed": SIM.can_tx_allowed,
+                        "spiffsMounted": True,
+                        "spiffsUsedBytes": 4096,
+                        "spiffsTotalBytes": 4063232,
+                        "fsdRecordTotal": 12,
+                        "fsdRecordSubtotal": 3,
+                    },
+                )
+                return
+
+            if path == "/cloud/status":
+                self._send_json(
+                    200,
+                    {
+                        "ok": True,
+                        "enabled": False,
+                        "configured": False,
+                        "conflict": False,
+                        "state": "disabled",
+                    },
+                )
+                return
+
+            if path == "/cloud/config":
+                self._send_json(200, {"ok": True, "endpoint": "", "hasToken": False, "autoSync": False})
+                return
+
+            if path == "/cloud/settings/conflict":
+                self._send_json(200, {"ok": True, "conflict": False, "localRevision": 1, "cloudRevision": 1})
                 return
 
             if path == "/driver_profiles":
@@ -847,6 +898,14 @@ class SimulatorHandler(BaseHTTPRequestHandler):
 
             if path == "/seat_action":
                 self._send_json(200, {"ok": True, "action": body.get("action", "noop"), "simulated": True})
+                return
+
+            if path == "/cloud/test":
+                self._send_json(503, {"ok": False, "error": "cloud_unconfigured"})
+                return
+
+            if path == "/fsd_records/subtotal/reset":
+                self._send_json(200, {"ok": True, "subtotalReset": True, "spiffsPersisted": True, "subtotal": 0})
                 return
 
             post_config_map = {
