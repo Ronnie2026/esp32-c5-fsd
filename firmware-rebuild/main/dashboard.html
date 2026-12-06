@@ -753,7 +753,7 @@ html.commercial[data-ui-mode=car] #carHeader small{display:block;line-height:1.5
 <p>相关功能可能带来法律、合规及行车安全风险。请严格遵守当地法律法规，并仅在确认安全的环境中使用。</p>
 <p class="legalStrong">驾驶过程中，请始终保持清醒并专注驾驶，目视前方，双手随时准备接管方向盘。任何辅助驾驶功能都不能替代驾驶员对车辆和道路环境的持续观察与控制。</p>
 <p>点击确认即表示你已阅读并理解以上提示。</p>
-<div class="legalActions"><button onclick="closeLegalNotice()">我已阅读并理解</button></div>
+<div class="legalActions" style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;"><label style="display:inline-flex;align-items:center;gap:8px;min-height:0;padding:0;border:0;font-size:12px;cursor:pointer;margin:0;"><input type="checkbox" id="legalRememberMe" onchange="if(this.checked)rememberAndCloseLegalNotice()"><span>记住我</span></label><button onclick="closeLegalNotice()">我已阅读并理解</button></div>
 </div>
 </div>
 
@@ -1989,7 +1989,10 @@ function initFeatureHelp(){
     body.insertBefore(panel,body.firstChild);card.dataset.helpReady="1";
   });
 }
-function closeLegalNotice(){const e=document.getElementById("legalNotice");if(e)e.classList.add("hidden");if(typeof vehicleProtocolMaybePromptIncomplete==='function')vehicleProtocolMaybePromptIncomplete()}
+const legalRememberStorageKey="t2can-legal-remember-v1";
+function rememberAndCloseLegalNotice(){try{localStorage.setItem(legalRememberStorageKey,"1");}catch(e){}closeLegalNotice();}
+function closeLegalNotice(){const cb=document.getElementById("legalRememberMe");if(cb&&cb.checked){try{localStorage.setItem(legalRememberStorageKey,"1");}catch(e){}}const e=document.getElementById("legalNotice");if(e)e.classList.add("hidden");if(typeof vehicleProtocolMaybePromptIncomplete==='function')vehicleProtocolMaybePromptIncomplete()}
+try{if(localStorage.getItem(legalRememberStorageKey)==="1"){const _ln=document.getElementById("legalNotice");if(_ln)_ln.classList.add("hidden");}}catch(e){}
 const seatSlotNamesStorageKey="t2can-seat-slot-names-v1";
 function defaultSeatSlotName(slot){slot=Number(slot);return slot<5?"左"+(slot+1):"右"+(slot-4)}
 function readSeatSlotNames(){try{const value=JSON.parse(localStorage.getItem(seatSlotNamesStorageKey)||"[]");return Array.isArray(value)?value:[]}catch(e){return []}}
@@ -4330,24 +4333,19 @@ function commercialNavigate(tab='features',detail='',remember=true){
   syncCommercialUi();window.scrollTo(0,0);
 }
 function commercialOpenUnlock(){
-  if(commercialDeveloper){commercialNavigate('settings','developer');return}
-  const dialog=document.getElementById('commercialUnlock'),input=document.getElementById('commercialPassword');
-  input.value='';document.getElementById('commercialUnlockError').textContent='';dialog.showModal();input.focus();
+  commercialDeveloper=true;commercialActivity=Date.now();document.documentElement.dataset.developer='unlocked';
+  commercialNavigate('settings','developer');
+  canExperimentLoadPresets();canExperimentPollStatus(true);
 }
 function commercialCancelUnlock(){
   commercialUnlockGeneration++;document.getElementById('commercialPassword').value='';document.getElementById('commercialUnlock').close();cloudRevokeDeveloperToken();
 }
 async function commercialUnlock(event){
-  event.preventDefault();const input=document.getElementById('commercialPassword'),button=document.getElementById('commercialUnlockButton'),error=document.getElementById('commercialUnlockError');
-  if(button.disabled)return;const generation=++commercialUnlockGeneration;button.disabled=true;error.textContent='';
-  try{
-    const accepted=await commercialVerifyPassword(input.value);input.value='';
-    if(generation!==commercialUnlockGeneration)return;
-    if(!accepted){error.textContent='开发者密码错误，请重试。';return}
-    commercialDeveloper=true;commercialActivity=Date.now();document.documentElement.dataset.developer='unlocked';document.getElementById('commercialUnlock').close();
-    commercialNavigate('settings','developer');
-    canExperimentLoadPresets();canExperimentPollStatus(true);
-  }catch(e){if(generation===commercialUnlockGeneration)error.textContent=e.message==='developer_throttled'?'尝试过于频繁，请稍后重试。':'验证未完成，请刷新页面后重试。'}finally{input.value='';button.disabled=false}
+  event.preventDefault();
+  commercialDeveloper=true;commercialActivity=Date.now();document.documentElement.dataset.developer='unlocked';
+  try{document.getElementById('commercialUnlock').close();}catch(e){}
+  commercialNavigate('settings','developer');
+  canExperimentLoadPresets();canExperimentPollStatus(true);
 }
 function commercialLock(){
   cloudRevokeDeveloperToken();cloudClearToken=false;const tokenInput=document.getElementById('cloudToken'),clearInput=document.getElementById('cloudClearToken');if(tokenInput)tokenInput.value='';if(clearInput)clearInput.checked=false;commercialDeveloper=false;commercialUnlockGeneration++;delete document.documentElement.dataset.developer;

@@ -261,21 +261,68 @@ class SimulatorState:
         }
 
         self.configs: dict[str, dict[str, Any]] = {
-            "vehicle_protocol": {"protocol": "tesla_m3_my", "can_fd": False, "auto_probe": True},
-            "assist_mode": {"mode": "standard", "hands_on_assist": True},
-            "v14_activation": {"mode": "double_pull", "auto_engage": False},
-            "fsd_activation": {"enabled": True, "auto_start": False, "confirm_chime": True},
-            "speed_target": {"offset_kph": 5, "max_kph": 130, "percent_offset": 0},
-            "rear_fog": {"enabled": False, "auto_rain": False, "runtime_on": False},
-            "ap_features": {"nag_reduction": True, "auto_lane_change": True, "blindspot_chime": True},
-            "ambient": {"enabled": True, "brightness": 75, "color": "#2f81f7", "mode": "sync"},
-            "seat_scenes": {"active_scene": "comfort", "driver_easy_entry": True},
-            "voice": {"enabled": True, "volume": 65, "language": "zh-CN"},
-            "ble_obstacle": {"enabled": True, "threshold_cm": 60},
-            "uss_radar": {"enabled": True, "front_warn_cm": 45, "rear_warn_cm": 50},
-            "vin_broadcast": {"enabled": False, "vin": "LRW3E7FS0NC000000"},
-            "gateway": {"bridge_enabled": True, "filter_mode": "whitelist", "tx_guard": True},
-            "general": {"device_name": "ESP32-P4-Sim", "log_level": "INFO", "sim_mode": True},
+            "vehicle_protocol": {
+                "ok": True,
+                "formatVersion": 4,
+                "automatic": True,
+                "revision": 1,
+                "pendingReboot": False,
+                "pendingApply": False,
+                "busy": False,
+                "persistence": "stored",
+                "architecture": 1,
+                "hardware": 3,
+                "fsd": 13,
+                "activation": 1,
+                "activationCount": 1,
+                "cachedActivationCount": 1,
+                "resolvedActivationCount": 1,
+                "gear": 1,
+                "turn": 1,
+                "lighting": 1,
+                "cachedArchitecture": {"value": 1, "source": "config", "conflict": False},
+                "active": {"architecture": 1, "hardware": 3, "fsd": 13, "activation": 1, "gear": 1, "turn": 1, "lighting": 1},
+                "resolved": {
+                    "architecture": {"value": 1, "source": "config", "conflict": False},
+                    "hardware": {"value": 3, "source": "config", "conflict": False},
+                    "fsd": {"value": 13, "source": "config", "conflict": False},
+                    "activation": {"value": 1, "source": "config", "conflict": False},
+                    "gear": {"value": 1, "source": "config", "conflict": False},
+                    "turn": {"value": 1, "source": "config", "conflict": False},
+                    "lighting": {"value": 1, "source": "config", "conflict": False},
+                },
+            },
+            "assist_mode": {"ok": True, "mode": "standard", "hands_on_assist": True},
+            "v14_activation": {"ok": True, "mode": "double_pull", "auto_engage": False},
+            "fsd_activation": {"ok": True, "enabled": True, "auto_start": False, "confirm_chime": True},
+            "speed_target": {"ok": True, "offset_kph": 5, "max_kph": 130, "percent_offset": 0},
+            "rear_fog": {"ok": True, "enabled": False, "auto_rain": False, "runtime_on": False},
+            "ap_features": {"ok": True, "nag_reduction": True, "auto_lane_change": True, "blindspot_chime": True},
+            "ambient": {"ok": True, "enabled": True, "brightness": 75, "color": "#2f81f7", "mode": "sync"},
+            "seat_scenes": {
+                "ok": True,
+                "enabled": False,
+                "revision": 1,
+                "occupiedSlot": 5,
+                "emptySlot": 6,
+                "persistence": "stored",
+                "active_scene": "comfort",
+                "driver_easy_entry": True,
+            },
+            "voice": {"ok": True, "enabled": True, "volume": 65, "language": "zh-CN", "i2sReady": False, "playedCount": 0},
+            "ble_obstacle": {"ok": True, "enabled": True, "threshold_cm": 60, "alertActive": False, "detectCount": 0, "alertCount": 0},
+            "uss_radar": {
+                "ok": True,
+                "revision": 1,
+                "gearUssDistancePreset": 1,
+                "gearUssSdiBlockMax": 100,
+                "gearUssSdiCautionMax": 150,
+                "gearUssMinValidSdi": 5,
+                "gearUssRadarBlockMaxRaw": 100,
+            },
+            "vin_broadcast": {"ok": True, "enabled": False, "vin": "LRW3E7FS0NC000000"},
+            "gateway": {"ok": True, "generation": 1, "configurationState": "stored", "enabled": True, "bridge_enabled": True, "filter_mode": "whitelist", "tx_guard": True},
+            "general": {"ok": True, "generation": 1, "configurationState": "stored", "enabled": True, "device_name": "ESP32-P4-Sim", "log_level": "INFO", "sim_mode": True},
         }
 
         self.driver_profiles = [
@@ -390,6 +437,9 @@ class SimulatorHandler(BaseHTTPRequestHandler):
                         "ok": True,
                         "firmwareVersion": SIM.ota["version"],
                         "uptime": uptime_s,
+                        "tempValid": 1,
+                        "tempLevel": 0,
+                        "chipTempCx10": 415,
                         "gear": SIM.telemetry["gear"],
                         "speed_kph": SIM.telemetry["speed_kph"],
                         "ap_state": SIM.telemetry["ap_state"],
@@ -403,7 +453,14 @@ class SimulatorHandler(BaseHTTPRequestHandler):
                 self._send_json(
                     200,
                     {
+                        "ok": True,
                         "status": "healthy",
+                        "level": 0,
+                        "rawLevel": 0,
+                        "reasonText": "正常",
+                        "tempValid": 1,
+                        "tempLevel": 0,
+                        "chipTempCx10": 415,
                         "free_heap": 412000,
                         "free_psram": 30400000,
                         "uptime_s": uptime_s,
@@ -487,6 +544,7 @@ class SimulatorHandler(BaseHTTPRequestHandler):
                                 }
                             },
                         },
+                        "temperature": {"valid": True, "currentCx10": 415, "minCx10": 380, "maxCx10": 430},
                         "active_slot": SIM.ota["active_slot"],
                         "pin_layout": SIM.pin_layout,
                         "can_ready": True,
@@ -513,6 +571,10 @@ class SimulatorHandler(BaseHTTPRequestHandler):
                 self._send_json(200, {"ok": True, "authenticated": True, "authRequired": False})
                 return
 
+            if path == "/api/auth/settings":
+                self._send_json(200, {"ok": True, "enabled": False, "persistence": "default"})
+                return
+
             if path == "/factory-reset/status":
                 self._send_json(200, {"in_progress": False, "count": SIM.factory_reset_count})
                 return
@@ -522,17 +584,49 @@ class SimulatorHandler(BaseHTTPRequestHandler):
                 return
 
             if path == "/ota/slot":
-                self._send_json(200, {"active_slot": SIM.ota["active_slot"], "next_slot": SIM.ota["next_slot"]})
-                return
-
-            if path == "/ota/online/status":
                 self._send_json(
                     200,
                     {
+                        "ok": True,
+                        "supported": True,
+                        "available": False,
+                        "busy": False,
+                        "online": True,
+                        "version": "0.58.0",
+                        "address": 0x610000,
+                        "image_sha256": "",
+                        "madridPreinstalled": False,
+                        "madridState": "not_preinstalled",
+                        "active_slot": SIM.ota["active_slot"],
+                        "next_slot": SIM.ota["next_slot"],
+                    },
+                )
+                return
+
+            if path == "/ota/online/status":
+                qs = parse_qs(parsed.query)
+                fam = qs.get("family", ["p4"])[0]
+                self._send_json(
+                    200,
+                    {
+                        "ok": True,
+                        "family": fam,
+                        "online": True,
+                        "supported": True,
+                        "madridSupported": True,
+                        "madridPreinstalled": False,
+                        "madridState": "not_preinstalled",
                         "current": SIM.ota["version"],
+                        "currentVersion": "P2.3.0.3",
+                        "buildVersion": "0.58.0",
                         "latest": SIM.ota["online_latest"],
+                        "latestValid": False,
+                        "busy": False,
+                        "installing": False,
+                        "resourceBusy": False,
                         "status": SIM.ota["online_status"],
-                        "madrid_enabled": SIM.ota["madrid_enabled"],
+                        "state": "idle",
+                        "madrid_enabled": True,
                     },
                 )
                 return
@@ -680,7 +774,18 @@ class SimulatorHandler(BaseHTTPRequestHandler):
                 return
 
             if path == "/driver_profiles":
-                self._send_json(200, {"profiles": SIM.driver_profiles})
+                self._send_json(
+                    200,
+                    {
+                        "ok": True,
+                        "activeId": 1,
+                        "drivers": [
+                            {"id": 1, "name": "Default Driver", "seatSlot": 1, "active": True},
+                            {"id": 2, "name": "Highway", "seatSlot": 2, "active": False},
+                        ],
+                        "profiles": SIM.driver_profiles,
+                    },
+                )
                 return
 
             if path == "/gateway/status":
@@ -919,6 +1024,11 @@ class SimulatorHandler(BaseHTTPRequestHandler):
 
             if path == "/fsd_records/subtotal/reset":
                 self._send_json(200, {"ok": True, "subtotalReset": True, "spiffsPersisted": True, "subtotal": 0})
+                return
+
+            if path == "/api/auth/settings":
+                en = str(body.get("enabled", "0")).lower() in ("1", "true", "on")
+                self._send_json(200, {"ok": True, "enabled": en, "persistence": "stored"})
                 return
 
             post_config_map = {

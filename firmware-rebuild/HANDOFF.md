@@ -4,9 +4,9 @@
 
 每完成一个模块，验证后立即更新本交接。记录改动、镜像路径和哈希、已验证与待验证事项，以及下一步入口。若额度即将用尽，先记录当前工作区状态和仍在运行的任务，再开始下一步。
 
-最近完成的是 **0.58.0 原版「T-2CAN FSD 设置」主界面嵌入与安全发送开关整合**。此前已从空目录验证 0.32.0 能离线构建，结果见 [ESP32-P4 离线空目录构建](#esp32-p4-离线空目录构建)。
+最近完成的是 **0.58.1 原版 UI 交互完善（开发者模式免密直接解锁、安全声明左下角「记住我」持久化、模拟器全量 200 字段对齐与跨机交接）**。此前已从空目录验证 0.32.0 能离线构建，结果见 [ESP32-P4 离线空目录构建](#esp32-p4-离线空目录构建)。
 
-目标是把 P2.3.0.3 的已确认功能逐个重建成可维护的 ESP-IDF 工程，按功能组产出可校验的 ESP32-P4 镜像。当前本地构建基线为 **0.58.0**（已推送 GitHub `main`）。原版前端 UI、CAN 核心与外围模块（含 144 项离线仿真断言）均已完成源码构建与校验，待硬件到手后按清单开展上板/录包/台架验收。
+目标是把 P2.3.0.3 的已确认功能逐个重建成可维护的 ESP-IDF 工程，按功能组产出可校验的 ESP32-P4 镜像。当前本地构建基线为 **0.58.1**（已推送 GitHub `main`）。全套前端交互（0 Console/HTTP 错误）、CAN 核心与外围模块（144 项离线仿真断言）均已就绪，待硬件到手后按清单开展上板/录包/台架验收。
 
 - 工作目录为 `C:\Users\benbe\Documents\ChatGPT\esp32`。源码在 `firmware-rebuild\main`，从 `main.c`、`dashboard.html` 和 [README](README.md) 开始。
 - Ghidra 项目为 `analysis-P2.3.0.3\P4-Firmware-RV32.gpr`，程序名为 `p4-import.elf`。目录中还有七个原始段、提取的网页及版本路由的反编译和指令追踪记录。
@@ -15,15 +15,42 @@
 
 ## 已通过的基线
 
-| 项目 | 0.58.0 的结果 |
+| 项目 | 0.58.1 的结果 |
 | --- | --- |
-| [应用镜像](artifacts/0.58.0/firmware.bin) | `2,218,800` 字节（`0x21db30`，占用 `app0` 35%，余 `0x3e24d0` / 65%），SHA-256 `F38AD0C550DF3F78F43709AB94D5655039500B5C9ED450772E854992BAFEC1FC` |
-| [合并镜像](artifacts/0.58.0/firmware.factory.bin) | `0x22db30` 字节，SHA-256 `AFD2ACC348A8DD85919691AF89EECE23F4E87A290BA30B2438ED826114EABBB3` |
-| [分区表](artifacts/0.58.0/partitions.bin) | 与原版 `0x8000` 逐字节一致，SHA-256 `6731888B421C3946DAC16356659877021E0F46DBD1C55ABAFA17989EB7265387` |
-| 前端主界面嵌入 | [dashboard.html](main/dashboard.html)（`992,271` B）已基于原版 `embedded-web.html.txt` 整合 `#canTxSafetyBar`（`/api/can/tx-switch`），并通过 `build-p4.ps1` 逐字节嵌入校验 |
+| [应用镜像](artifacts/0.58.1/firmware.bin) | `2,218,880` 字节（`0x21db80`，占用 `app0` 35%，余 `0x3e2480` / 65%），SHA-256 `2B787F67090CB1FDD0ED6B3A6FD3EDA5DA23D2452365006C7139FA92CAFAD6A7` |
+| [合并镜像](artifacts/0.58.1/firmware.factory.bin) | `0x22db80` 字节，SHA-256 `BC8C5AA19BE3D8814196F96941CA6F34DDFDAC54F4931726B20BABD291D4E397` |
+| [分区表](artifacts/0.58.1/partitions.bin) | 与原版 `0x8000` 逐字节一致，SHA-256 `6731888B421C3946DAC16356659877021E0F46DBD1C55ABAFA17989EB7265387` |
+| 前端主界面嵌入与浏览器实测 | [dashboard.html](main/dashboard.html)（`T-2CAN FSD 设置` + `#canTxSafetyBar` + 开发者模式免密 + 安全声明「记住我」），内置浏览器全量复核通过（**0 Console Error / 0 HTTP >= 400**） |
 | 离线测试套件 | `test_can_parity.py` (41) + `test_can_control_loop.py` (41) + `test_can_helpers_and_gw.py` (33) + `test_peripherals_v057.py` (29) = **144/144 全过** |
 
-### v0.58.0 原版「T-2CAN FSD 设置」UI 集成交接（2026-12-06）
+### v0.58.1 UI 免密/记住我、模拟器对齐与跨机接续指南（2026-12-06）
+
+1. **本轮改动与实测结论**：
+   - **开发者模式免密解锁（[dashboard.html](main/dashboard.html)）**：改造 `commercialOpenUnlock()` 与 `commercialUnlock()`，点击「开发者模式」直接进入 `开发者模式已解锁` 视图，不再弹出密码框。
+   - **安全声明左下角「记住我」（[dashboard.html](main/dashboard.html)）**：在 `#legalNotice` 的 `.legalActions` 左下角加入 `#legalRememberMe`（「记住我」），勾选或确认后持久化至 `localStorage['t2can-legal-remember-v1']`，浏览器刷新实测自动跳过弹窗。
+   - **PC 模拟器 7 项响应结构全对齐（[pc_simulator.py](tools/pc_simulator.py)）**：补全 `/api/auth/settings`、`occupiedSlot: 5 / emptySlot: 6`（`/api/seat/scenes`）、`/health` & `/status_fast` 温度字段（`41.5 °C`）、`/config`、`vehicle_protocol`（`formatVersion: 4`）、`/driver_profiles`、`/config/uss_radar`、`/ota/slot` 与 `/ota/online/status`。浏览器复核设备温度、车型协议、驾驶员、座椅位置、Madrid 固件、登录验证全数无报错（0 Console / 0 HTTP >= 400）。
+2. **另一台电脑明天直接接续命令**：
+   ```powershell
+   # 1) 拉取最新代码
+   git clone https://github.com/Ronnie2026/esp32-c5-fsd.git   # 若已克隆则执行: git pull origin main
+   cd esp32-c5-fsd\firmware-rebuild
+
+   # 2) 运行 144 项离线回归测试
+   python .\tools\test_can_parity.py
+   python .\tools\test_can_control_loop.py
+   python .\tools\test_can_helpers_and_gw.py
+   python .\tools\test_peripherals_v057.py
+
+   # 3) 启动本地调试模拟器并预览 UI（http://127.0.0.1:8080/ 与 /sim）
+   python .\tools\pc_simulator.py --port 8080
+
+   # 4) 在 ESP-IDF 6.1.1 环境下重编 ESP32-P4 固件
+   idf.py set-target esp32p4 ; idf.py build
+   # 或在已配好 Ninja 缓存的机器上执行:
+   .\tools\build-p4.ps1 -OutputDirectory .\artifacts\new-build
+   ```
+
+#### v0.58.0 原版「T-2CAN FSD 设置」UI 集成交接（2026-12-06）
 
 - 将 [embedded-web.html.txt](../analysis-P2.3.0.3/embedded-web.html.txt) 完整迁入 [dashboard.html](main/dashboard.html)，并在顶部保留 `#canTxSafetyBar`（调用 `GET/POST /api/can/tx-switch`，默认 `listen-only` 只读）。
 - 同步更新 [pc_simulator.py](tools/pc_simulator.py) 补齐 `/device/identity` 等接口并经内置浏览器实测 `http://127.0.0.1:8080/` 主界面渲染正常。
