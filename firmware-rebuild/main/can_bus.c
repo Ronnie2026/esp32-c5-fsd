@@ -377,6 +377,15 @@ static void can_rt_task(void *arg)
 
 esp_err_t can_bus_transmit(uint8_t bus, uint32_t id, bool ide, const uint8_t *data, uint8_t dlc, int timeout_ms)
 {
+#ifndef CONFIG_P4_ALLOW_UNVERIFIED_CAN_TX
+    (void)bus;
+    (void)id;
+    (void)ide;
+    (void)data;
+    (void)dlc;
+    (void)timeout_ms;
+    return ESP_ERR_NOT_SUPPORTED;
+#else
     if (quiesced || bus >= CAN_BUS_COUNT || dlc > 8 || (dlc > 0 && data == NULL)) {
         return ESP_ERR_INVALID_ARG;
     }
@@ -396,6 +405,7 @@ esp_err_t can_bus_transmit(uint8_t bus, uint32_t id, bool ide, const uint8_t *da
     if (dlc > 0) memcpy(item.data, data, dlc);
     TickType_t ticks = timeout_ms < 0 ? portMAX_DELAY : pdMS_TO_TICKS(timeout_ms);
     return xQueueSend(rt_tx_queue, &item, ticks) == pdTRUE ? ESP_OK : ESP_ERR_TIMEOUT;
+#endif
 }
 
 static bool probe_auto_layout(uint8_t *detected_out)
@@ -434,24 +444,25 @@ void can_bus_init(void)
     }
     rt_tx_queue = xQueueCreate(32, sizeof(can_rt_tx_item_t));
 
-    bool listen_only = false;
+    bool listen_only = true;
     if (stored_layout == 2) {
         uint8_t detected = 0;
         if (probe_auto_layout(&detected)) {
             auto_detected = true;
             active_layout = detected;
-            listen_only = false;
         } else {
-            // Safety: stay in passive listen-only mode if no CAN traffic confirmed the pinout
             auto_detected = false;
             active_layout = 0;
-            listen_only = true;
         }
     } else {
         auto_detected = false;
         active_layout = resolve_active_layout(stored_layout);
+    }
+#ifdef CONFIG_P4_ALLOW_UNVERIFIED_CAN_TX
+    if (stored_layout != 2 || auto_detected) {
         listen_only = false;
     }
+#endif
 
     can_ready = install_and_start_buses(active_layout, listen_only);
     xTaskCreatePinnedToCore(can_rt_task, "can_rt", 4096, NULL, 6, NULL, 1);
@@ -478,7 +489,11 @@ bool can_bus_restore(void)
     if (!quiesced && can_ready) return true;
     uninstall_all_buses();
     active_layout = resolve_active_layout(stored_layout);
+#ifndef CONFIG_P4_ALLOW_UNVERIFIED_CAN_TX
+    bool listen_only = true;
+#else
     bool listen_only = (stored_layout == 2 && !auto_detected);
+#endif
     can_ready = install_and_start_buses(active_layout, listen_only);
     quiesced = false;
     return can_ready;

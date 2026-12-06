@@ -312,11 +312,15 @@ esp_err_t can_experiment_validate_handler(httpd_req_t *request)
 esp_err_t can_experiment_start_handler(httpd_req_t *request)
 {
     if (!check_exp_write(request)) return ESP_OK;
+#ifndef CONFIG_P4_ALLOW_UNVERIFIED_CAN_TX
+    return send_json(request, "403 Forbidden", "{\"ok\":false,\"error\":\"can_tx_locked_listen_only\"}");
+#else
     taskENTER_CRITICAL(&exp_lock);
     tx_sent_count = 0;
     running = true;
     taskEXIT_CRITICAL(&exp_lock);
     return can_experiment_status_handler(request);
+#endif
 }
 
 esp_err_t can_experiment_stop_handler(httpd_req_t *request)

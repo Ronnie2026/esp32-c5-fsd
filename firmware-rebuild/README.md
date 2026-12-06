@@ -1,18 +1,19 @@
 # ESP32-P4 固件重建
 
 > [!WARNING]
-> **当前版本 `v0.47.1` 仅用于桌面/台架联调研究，严禁直接刷入实车使用。**
+> **当前版本 `v0.47.2` 仅用于桌面/台架联调与只读 CAN 分析研究，严禁直接刷入实车控车使用。**
 > 完整安全与反编译缺漏审计（原版 `P2.3.0.3` 与重建版对比）请见根目录 [../README.md](../README.md)。
 
-## 当前状态与工程结构（v0.47.1）
+## 当前状态与工程结构（v0.47.2）
 
-- **最新归档基线**：`artifacts/0.47.1/`（基于 ESP-IDF `6.1.1`，目标 `ESP32-P4 rev 3.1` / `16 MiB Flash`，与 `../reference-firmware/` 中的参考分区表逐字节一致）。
+- **最新归档基线**：`artifacts/0.47.2/`（基于 ESP-IDF `6.1.1`，目标 `ESP32-P4 rev 3.1` / `16 MiB Flash`，与 `../reference-firmware/` 中的参考分区表逐字节一致）。
+- **v0.47.2 安全锁**：编译期默认未定义 `CONFIG_P4_ALLOW_UNVERIFIED_CAN_TX`，`can_bus.c` 强制锁定 `TWAI listen-only` 模式并禁用 `can_bus_transmit()`，`can_experiment.c` 的 `/api/can-experiment/start` 固定拒绝发送并返回 `403 can_tx_locked_listen_only`。
 - **PC 无硬件调试模拟器**：新增 [pc_simulator.py](tools/pc_simulator.py)，可在本机启动 `http://127.0.0.1:8080/`（加载 `main/dashboard.html`）与 `http://127.0.0.1:8080/sim`（CAN 帧注入控制台）。
 - **核心目录**：
   - `main/`：共 `31` 个 C 源文件与头文件，涵盖管理/诊断/OTA/Wi-Fi、3 路 TWAI CAN 驱动（`can_bus.c`）、PSRAM 录制器（`can_recorder.c`）、被动遥测解码（`tesla_can.c`）、CAN 实验接口（`can_experiment.c`）以及车控/座舱配置骨架（`vehicle_protocol.c`、`vehicle_features.c`、`vehicle_cabin.c`）。
   - `tools/`：[build-p4.ps1](tools/build-p4.ps1)、[pc_simulator.py](tools/pc_simulator.py)、[verify_ota_manifest.py](tools/verify_ota_manifest.py)。
   - `../reference-firmware/`：原版 `LineFlash` 与 `OTA` 参考样本；`../analysis-P2.3.0.3/`：Ghidra 逆向工程库与反编译导出记录。
-- **已知安全边界**：`vehicle_*` 尚未实现原版 CAN 闭环控制与 BLE/音频驱动；`can_experiment.c` 与 `can_bus.c` 的正常发帧模式缺少 `/auth/login` 鉴权与实车状态互锁，详查根目录审计表。
+- **已知安全边界**：`vehicle_*` 尚未实现原版 CAN 闭环控制与 BLE/音频驱动；`can_bus.c` 与 `can_experiment.c` 现已在编译期硬锁定为只读监听（Listen-Only），缺失的 `/auth/login` 鉴权、22 个未实现路由及 CAN 位域对齐情况详查根目录审计表。
 
 ---
 
