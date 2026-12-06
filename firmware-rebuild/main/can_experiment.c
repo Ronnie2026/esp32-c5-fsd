@@ -11,6 +11,7 @@
 #include "firmware_upload.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "management_auth.h"
 #include "management_network.h"
 #include "nvs.h"
 
@@ -136,6 +137,10 @@ static bool check_exp_write(httpd_req_t *request)
 {
     if (!management_request_is_local(request)) {
         send_json(request, "403 Forbidden", "{\"ok\":false,\"error\":\"unexpected_origin\"}");
+        return false;
+    }
+    if (!management_auth_is_authenticated(request)) {
+        send_json(request, "401 Unauthorized", "{\"ok\":false,\"error\":\"auth_required\"}");
         return false;
     }
     if (can_bus_is_quiesced()) {

@@ -571,6 +571,9 @@ esp_err_t can_pin_layout_handler(httpd_req_t *request)
     if (!management_request_is_local(request)) {
         return send_json(request, "403 Forbidden", "{\"ok\":false,\"error\":\"unexpected_origin\"}");
     }
+    if (!management_auth_is_authenticated(request)) {
+        return send_json(request, "401 Unauthorized", "{\"ok\":false,\"error\":\"auth_required\"}");
+    }
     if (firmware_upload_busy() || firmware_online_busy()) {
         return send_json(request, "409 Conflict", "{\"ok\":false,\"error\":\"ota_busy\"}");
     }

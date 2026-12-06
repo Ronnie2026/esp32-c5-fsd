@@ -4,9 +4,9 @@
 
 每完成一个模块，验证后立即更新本交接。记录改动、镜像路径和哈希、已验证与待验证事项，以及下一步入口。若额度即将用尽，先记录当前工作区状态和仍在运行的任务，再开始下一步。
 
-最近完成的是 **0.47.1 安全审计与 Listen-Only 自动探测加固**。此前已从空目录验证 0.32.0 能离线构建，结果见 [ESP32-P4 离线空目录构建](#esp32-p4-离线空目录构建)。
+最近完成的是 **0.54.0 CAN TX 重编码器、全写接口鉴权对齐与阶段归档**。此前已从空目录验证 0.32.0 能离线构建，结果见 [ESP32-P4 离线空目录构建](#esp32-p4-离线空目录构建)。
 
-目标是把 P2.3.0.3 的已确认功能逐个重建成可维护的 ESP-IDF 工程，按功能组产出可校验的 ESP32-P4 镜像。当前本地构建基线为 **0.47.1**。完整原固件功能及板上等效性仍待验证。
+目标是把 P2.3.0.3 的已确认功能逐个重建成可维护的 ESP-IDF 工程，按功能组产出可校验的 ESP32-P4 镜像。当前本地构建基线为 **0.54.0**（已推送 GitHub `main`）。完整原固件功能及板上等效性仍待验证。
 
 - 工作目录为 `C:\Users\benbe\Documents\ChatGPT\esp32`。源码在 `firmware-rebuild\main`，从 `main.c`、`dashboard.html` 和 [README](README.md) 开始。
 - Ghidra 项目为 `analysis-P2.3.0.3\P4-Firmware-RV32.gpr`，程序名为 `p4-import.elf`。目录中还有七个原始段、提取的网页及版本路由的反编译和指令追踪记录。
@@ -14,6 +14,30 @@
 - 本地工作目录仍使用原有的 `master` 工作区。已从 GitHub 读回并校验 0.40.0 的公开源码提交 `5e00ebbe4446e700af98e9dab214c2fbc473f42c`。后续可从该分支检出 `firmware-rebuild`，本地的原始研究素材和二进制归档仍在当前工作区。[GitHub 源码分支](https://github.com/Ronnie2026/esp32-c5-fsd/tree/codex/esp32-p4-rebuild/firmware-rebuild)
 
 ## 已通过的基线
+
+| 项目 | 0.54.0 的结果 |
+| --- | --- |
+| [应用镜像](artifacts/0.54.0/firmware.bin) | `1,178,864` 字节（`0x11fcf0`），SHA-256 `4284217CAB08CB26AC7F4097241A2C270526EFD06D46FD4F48654CA1636F55D3` |
+| [合并镜像](artifacts/0.54.0/firmware.factory.bin) | `0x12fcf0` 字节，SHA-256 `05C828ECE9753B934BAC83B2F8A8AE85A397C29DEEF8BE54C48D97A0002DAF7A` |
+| [分区表](artifacts/0.54.0/partitions.bin) | 与原版 `0x8000` 逐字节一致，SHA-256 `6731888B421C3946DAC16356659877021E0F46DBD1C55ABAFA17989EB7265387` |
+| CAN 一致性单元测试 | `tools/test_can_parity.py` 41/41 断言全过（`0x350`/`0x439`/`0x43A`/`0x3C2`/`0x102`/`0x36B`/`0x3A1` TX 重编码 + Rolling Counter + `0x293`/`0x399`/`0x286`/`0x3A1` 校验和 + 鉴权接线静态审计） |
+
+### v0.48.0–v0.54.0 阶段交接（2026-12-06）
+
+1. **已完成模块与安全对齐（`0.48.0`–`0.54.0`）**：
+   - **Ghidra 反编译存档（`analysis-P2.3.0.3/`）**：`can-and-auth-decompile.txt`（30 个 CAN/鉴权核心函数）、`handlers-batch2-decompile.txt`（2,787 行，`/auth/*`、`/ota/authorize*`、`/coredump.bin`、`/autopark/*`、`/torque_nag/status`）、`can-tx-core-decompile.txt`（2,240 行，`FUN_ram_48074f78` 等 10 个核心 TX/网关函数）。
+   - **安全发帧默认关闭 + 运行时开关（`0.48.0` / `0.52.1`）**：`CONFIG_P4_ALLOW_UNVERIFIED_CAN_TX` 默认 `n`（TWAI `listen-only`），同时支持管理页与 `GET/POST /api/can/tx-switch`（NVS `p4_can/tx_enabled`）运行时一键切换 `listen-only` / `normal`。
+   - **全路由与 RX 解码对齐（`0.49.0`–`0.51.0`）**：`route-inventory.tsv`（`64/64`）与 `.rodata`（`65/65`）100% 注册（`114` 句柄 / `95` 路径）；`tesla_can.c` 对齐 `0x118`/`0x31A`/`0x273`/`0x3F5`/`0x399`/`0x3A1`/`0x389`/`0x2BA`/`0x293`/`0x286` 代际/时效/校验和；补齐 `management_auth.c` 与 `management_cloud.c`。
+   - **网关过滤、TX 重编码与全写接口鉴权（`0.53.0`–`0.54.0`）**：
+     - `can_gateway.c/.h`：对齐 `FUN_ram_4815910c` 三路白名单并接入 `/gateway/status`。
+     - `can_tx_encoder.c/.h`：对照 `FUN_ram_48074f78` 实现 `can_tx_rewrite_frame()`（Bus 0: `0x350`/`0x439`/`0x43A`；Bus 1: `0x3C2`/`0x102`/`0x36B`/`0x3A1` 含 bit0 锁、`0xC0` 校验和、4-bit Rolling Counter 回绕与无变更拦截）及双锁守门 `can_tx_submit_rewritten()`。
+     - 全写接口鉴权拦截：`can_experiment.c`、`can_bus.c`（`can_pin_layout_handler` 与 `can_tx_switch_handler`）、`vehicle_features.c`、`vehicle_cabin.c`、`vehicle_protocol.c` 均已串联 `management_auth_is_authenticated(request)`（未认证返回 `401 auth_required`）。
+2. **下一阶段入口（待做清单）**：
+   - 将 `FUN_ram_4807d7d4`（CAN TX 周期调度器）、`FUN_ram_4807c66a`（跨总线主动转发调度）与 `0x273` 等车控动作继续从 `can-tx-core-decompile.txt` 转译接入 `vehicle_features.c` / `vehicle_cabin.c`，全量通过 `can_tx_submit_rewritten()` 与运行时开关门控。
+   - 补齐 BLE 避障、TTS/音频提示、`B40NET/recordV1` 存储及 `/cloud/*` 远端协议。
+   - 上板实机四阶段验证（SDIO P4↔C5、管理热点自动关停恢复、TWAI `listen-only`→`normal`、OTA 双槽回退）。
+
+#### 历史基线记录（0.40.0）
 
 | 项目 | 0.40.0 的结果 |
 | --- | --- |

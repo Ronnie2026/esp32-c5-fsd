@@ -10,6 +10,7 @@
 #include "esp_log.h"
 #include "firmware_online_status.h"
 #include "firmware_upload.h"
+#include "management_auth.h"
 #include "management_network.h"
 #include "nvs.h"
 
@@ -178,6 +179,10 @@ static bool check_write(httpd_req_t *request)
     }
     if (!management_request_is_local(request)) {
         send_json(request, "403 Forbidden", "{\"ok\":false,\"error\":\"unexpected_origin\"}");
+        return false;
+    }
+    if (!management_auth_is_authenticated(request)) {
+        send_json(request, "401 Unauthorized", "{\"ok\":false,\"error\":\"auth_required\"}");
         return false;
     }
     if (firmware_upload_busy() || firmware_online_busy()) {

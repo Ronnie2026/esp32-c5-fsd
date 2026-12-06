@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "esp_log.h"
+#include "management_auth.h"
 #include "management_network.h"
 #include "nvs.h"
 
@@ -69,6 +70,9 @@ esp_err_t vehicle_protocol_config_handler(httpd_req_t *request)
     if (request->method == HTTP_POST) {
         if (!management_request_is_local(request)) {
             return send_json(request, "403 Forbidden", "{\"ok\":false,\"error\":\"unexpected_origin\"}");
+        }
+        if (!management_auth_is_authenticated(request)) {
+            return send_json(request, "401 Unauthorized", "{\"ok\":false,\"error\":\"auth_required\"}");
         }
         char body[256] = {0};
         if (request->content_len > 0 && request->content_len < sizeof(body)) {
