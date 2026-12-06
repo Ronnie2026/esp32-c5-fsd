@@ -2,7 +2,7 @@
 
 > [!CAUTION]
 > **高风险安全警告 — 未完成台架与实车 4 阶段验证前严禁直接控车！**
-> 1. 当前重建固件（`v0.52.1`）**尚未与原厂参考固件 `P2.3.0.3` 实现完整功能等价**（应用镜像约 `1.18 MB` vs 原版 `3.04 MB`），且尚未在真实 ESP32-P4 + ESP32-C5 硬件上完成端到端联调。
+> 1. 当前重建固件（`v0.53.0`）**尚未与原厂参考固件 `P2.3.0.3` 实现完整功能等价**（应用镜像约 `1.18 MB` vs 原版 `3.04 MB`），且尚未在真实 ESP32-P4 + ESP32-C5 硬件上完成端到端联调。
 > 2. **运行时 CAN 发送开关（`v0.52.1` 起默认关闭，可在线一键开启）**：[Kconfig.projbuild](firmware-rebuild/main/Kconfig.projbuild) 与 [sdkconfig.defaults](firmware-rebuild/sdkconfig.defaults) 默认设置 `CONFIG_P4_ALLOW_UNVERIFIED_CAN_TX` 为**关闭（`n` / `listen-only`）**，首次上电默认纯只读监听、物理层不发任何报文以保证最大安全；可在管理页「CAN 发送开关」或 `GET/POST /api/can/tx-switch`（持久化至 NVS `p4_can/tx_enabled`）随时一键开启/关闭。
 > 3. 车控相关模块（协议、FSD/AP 辅助功能、座舱、雷达与语音等）目前仍为 **HTTP API 与 NVS 配置骨架 + 原版未反编译 TX 控制留白**，尚未完成原版 CAN 控制闭环与 Rolling Counter 校验的反编译复原。
 
@@ -31,27 +31,29 @@ esp32/
 │   ├── can-and-auth-decompile.txt            # FUN_ram_4815910c 等 30 个函数反编译导出（8,529 行）
 │   ├── DecompileHandlersBatch2.java          # Ghidra 第 2 批关键业务路由回调反编译脚本
 │   ├── handlers-batch2-decompile.txt         # /auth/login、/ota/authorize、/autopark/* 等 10 个核心回调（2,787 行）
+│   ├── DecompileCanTxCore.java               # Ghidra CAN TX 调度、重编码器、网关白名单与控制动作导出脚本
+│   ├── can-tx-core-decompile.txt             # can_tx_rewriter/scheduler/gateway_filter 等 10 个核心函数（2,240 行）
 │   ├── version-decompile.txt / -rv32.txt     # 版本与部分接口反编译文本
 │   ├── wifi-status-decompile.txt             # /wifi/status 反编译文本
 │   ├── hosted-config-decompile.txt / callers # ESP-Hosted SDIO 配置反编译与调用链
 │   ├── management-status-decompile.txt       # 管理状态接口反编译文本
 │   └── entry-rv32.asm / version-trace.asm    # 入口与关键汇编追踪片段
-└── firmware-rebuild/                         # 基于 ESP-IDF 6.1.1 重建的 C 工程（当前基线 0.52.1）
-    ├── README.md                             # 重建工程模块说明与 0.1.0–0.52.1 演进记录
+└── firmware-rebuild/                         # 基于 ESP-IDF 6.1.1 重建的 C 工程（当前基线 0.53.0）
+    ├── README.md                             # 重建工程模块说明与 0.1.0–0.53.0 演进记录
     ├── HANDOFF.md                            # 开发交接文档与构建缓存说明
     ├── CMakeLists.txt / sdkconfig* / partitions.csv
-    ├── main/                                 # 33 个 C 源文件及对应头文件 + 内嵌网页
+    ├── main/                                 # 34 个 C 源文件及对应头文件 + 内嵌网页
     │   ├── main.c                            # HTTP 服务与 114 个方法+URI 句柄（95 条独立路径）注册入口
-    │   ├── dashboard.c / dashboard.html      # 56,370 字节离线管理页
+    │   ├── dashboard.c / dashboard.html      # 57,800+ 字节离线管理页
     │   ├── board_* / system_status.* / hosted_diagnostics.* / web_diagnostics.*
     │   ├── management_* / station_uplink.* / wifi_* / firmware_*  # 含 management_auth.* 与 management_cloud.*
-    │   ├── can_bus.* / can_recorder.* / tesla_can.* / can_experiment.*
+    │   ├── can_bus.* / can_recorder.* / tesla_can.* / can_gateway.* / can_experiment.*
     │   └── vehicle_protocol.* / vehicle_features.* / vehicle_cabin.*
     ├── tools/
     │   ├── build-p4.ps1                      # ESP-IDF 6.1.1 构建与分区/镜像校验脚本
     │   ├── pc_simulator.py                   # PC 无硬件 HTTP + CAN 调试模拟器（/ 与 /sim）
     │   └── verify_ota_manifest.py            # OTA 清单离线核对工具
-    └── artifacts/                            # 0.1.0 ~ 0.52.1 已校验归档构建产物
+    └── artifacts/                            # 0.1.0 ~ 0.53.0 已校验归档构建产物
 ```
 
 ---
@@ -86,14 +88,14 @@ idf.py build
 
 ---
 
-## 3. 原版 BIN (`P2.3.0.3`) 与重建版 (`0.52.1`) 对比与反编译缺漏审计
+## 3. 原版 BIN (`P2.3.0.3`) 与重建版 (`0.53.0`) 对比与反编译缺漏审计
 
 ### 3.1 基础镜像与分区结构对比
-| 对比维度 | 原版 `P2.3.0.3` 样本 | 重建版 `0.52.1` | 核对结论 |
+| 对比维度 | 原版 `P2.3.0.3` 样本 | 重建版 `0.53.0` | 核对结论 |
 | :--- | :--- | :--- | :--- |
 | 分区表（`0x8000`） | `nvs` / `otadata` / `app0`(6 MiB) / `app1`(6 MiB) / `spiffs`(3968 KiB) / `coredump`(64 KiB) | `partitions.csv` 与原版 `0x8000` 逐字节一致 | **100% 一致** |
 | SDK 与工具链 | ESP-IDF `v5.5.5`（2026-11-27 编译） | ESP-IDF `6.1.1` | 跨大版本重建，驱动 API 有差异 |
-| 应用 OTA 体积 | `3,037,328` 字节（`.text` `2,129,760` B，`.rodata` `660,692` B） | `1,177,856` 字节（`0x11f900`） | **尚差约 `1.86 MB` 代码与资产未复原** |
+| 应用 OTA 体积 | `3,037,328` 字节（`.text` `2,129,760` B，`.rodata` `660,692` B） | `1,178,688` 字节（`0x11fc40`） | **尚差约 `1.86 MB` 代码与资产未复原** |
 | 内嵌网页大小 | `1,045,183` 字节（`embedded-web.html.txt`） | `57,800+` 字节（`main/dashboard.html`，含 CAN 发送开关） | 当前仅覆盖基础管理、诊断与 CAN 开关界面，车控/云端/自动泊车 UI 尚未合入 |
 | C5 协处理器镜像 | LineFlash 中未扫描到独立 ESP32-C5 标准镜像 | 未包含 C5 固件 | 依赖板卡预置兼容 ESP-Hosted 协处理器固件 |
 
@@ -107,16 +109,17 @@ idf.py build
 | `management_*`, `wifi_*`, `board_*`, `system_status.c`, `firmware_*` | 已按反编译结果重写 C 逻辑 | **尚未在真实 P4+C5 板卡联调验证**（如 SDIO 链路、OTA 回退、RTC 故障留存、C5/Madrid 联调） |
 | `can_bus.c` | 3 路 TWAI + 3 套引脚表 + 自动探测 + 代际计数 + **运行时 NVS 持久化发帧开关 `GET/POST /api/can/tx-switch`** | 默认关闭（`listen-only` 只读，可随时一键开启 `normal`）；总线故障恢复与实车长时间压力尚待实机验证 |
 | `can_recorder.c` | PSRAM CAN 帧缓冲与 CSV 导出 | 依赖实车/模拟器输入验证 |
-| `tesla_can.c` | `v0.51.0` 已按 Ghidra `FUN_ram_4815910c` / `FUN_ram_4805803c` / `FUN_ram_4811f5c2` / `FUN_ram_48128e64` 1:1 对齐 **`0x118`、`0x31A`、`0x273`、`0x3F5`（500ms 转向灯掩码）、`0x399`（HOS/AP 状态与校验和）、`0x3A1`（`0xC0` 校验和与标志位）、`0x389`、`0x2BA`、`0x293`、`0x286`** | 网关转发过滤及底层 CAN TX 帧编码仍待继续反编译对齐 |
+| `tesla_can.c` | `v0.51.0` 已按 Ghidra 1:1 对齐 **`0x118`、`0x31A`、`0x273`、`0x3F5`（500ms 转向灯掩码）、`0x399`（HOS/AP 状态与校验和）、`0x3A1`（`0xC0` 校验和与标志位）、`0x389`、`0x2BA`、`0x293`、`0x286`** | 底层 CAN TX 帧重编码器仍待依据 `can-tx-core-decompile.txt` 转译落盘 |
+| `can_gateway.c` | `v0.53.0` 新增：对照 `FUN_ram_4815910c`（lines 2665–2689）实现 3 路总线白名单过滤与 `/gateway/status` 实时 RX 统计 | 被动统计与白名单已对齐，主动跨总线转发队列与路由调度仍待转译 |
 | `can_experiment.c` | 预设管理 + 监听/验证 + **`confirmedGeneration` 代际强校验** + 随 `/api/can/tx-switch` 运行时切换放行/禁止 | 原版写操作路由全量权限中间件接入尚待进一步对齐 |
 | `management_auth.c` / `management_cloud.c` | `v0.50.0`–`v0.51.0` 实现 `/auth/login`（防爆破锁定 + `P4SID` HttpOnly Cookie）、`/auth/status`、`/api/auth/settings`、`/ota/authorize*` 及 `/management/status`、`/reboot/status`、`/fsd_records/*`、`/api/dnd/seat-alert`、`/cloud/*` 持久化接口 | `/cloud/*` 远端上行协议及全路由全局拦截中间件尚未与原版逐行串接 |
-| `vehicle_protocol.c` / `vehicle_features.c` / `vehicle_cabin.c` | 配置持久化 + `/torque_nag/status` 接入 `0x399` 实时新鲜度/校验和阻塞原因 + `/autopark/*` 状态与安全锁 | **仍无 CAN TX 控制闭环**；原版 **BLE 避障**、**音频/TTS**、**FSD/AP/扭矩消除/后雾灯/座椅/氛围灯/USS 雷达** 控制状态机及 CAN TX 编码仍待逆向补全 |
+| `vehicle_protocol.c` / `vehicle_features.c` / `vehicle_cabin.c` | 配置持久化 + `/torque_nag/status` 接入 `0x399` 实时新鲜度/校验和阻塞原因 + `/autopark/*` 状态 + `/gateway/status` 实时统计 | **仍无 CAN TX 控制闭环**；原版 **BLE 避障**、**音频/TTS**、**FSD/AP/扭矩消除/后雾灯/座椅/氛围灯/USS 雷达** 控制状态机及 CAN TX 编码仍待逆向补全 |
 
 ### 3.4 反编译工作覆盖进度与缺口（`analysis-P2.3.0.3/`）
 目前仓库已留存的反编译记录：
-- 已反编译留档：版本接口、`/wifi/status`、ESP-Hosted SDIO GPIO 配置、`/management/status`、64 条路由清单元数据、**`can-and-auth-decompile.txt`**（CAN 主处理引擎 `FUN_ram_4815910c` 等 30 个函数），以及第 2 批 **`handlers-batch2-decompile.txt`**（`/auth/login`、`/auth/status`、`/ota/authorize`、`/coredump.bin`、`/autopark/*`、`/torque_nag/status`、`/rear_fog/runtime`、`/api/can-experiment/start` 与 `/source/confirm` 共 10 个核心业务回调，2,787 行）。
+- 已反编译留档：版本接口、`/wifi/status`、ESP-Hosted SDIO GPIO 配置、`/management/status`、64 条路由清单元数据、**`can-and-auth-decompile.txt`**（CAN 主引擎 `FUN_ram_4815910c` 等 30 个函数）、第 2 批 **`handlers-batch2-decompile.txt`**（`/auth/*`、`/ota/authorize`、`/coredump.bin`、`/autopark/*`、`/torque_nag/status` 等 10 个核心业务回调，2,787 行），以及第 3 批 **`can-tx-core-decompile.txt`**（`can_tx_rewriter` `0x48074f78`、`can_tx_scheduler` `0x4807d7d4`、`can_gateway_filter` `0x4807c66a`、`0x273` 控制动作与 TX 前置校验等 10 个核心函数，2,240 行）。
 - **尚未完成 C 语言还原的其余反编译缺口**：
-  1. 原版 CAN 网关白名单过滤、TX 报文编码、CRC8/Checksum 与 Rolling Counter 算法（`FUN_ram_4811f5c2`、`FUN_ram_48128e64`、`FUN_ram_48157588`、`FUN_ram_4807941c` 等已导出至 `can-and-auth-decompile.txt`，待逐一解读落盘）；
+  1. 原版 CAN 网关跨总线主动转发、TX 报文重编码与 Rolling Counter 算法（核心函数已完整导出至 `can-tx-core-decompile.txt`，待逐一转译落盘并接入 `tx_enabled_runtime` 安全开关）；
   2. FSD 自动激活、Autopilot、扭矩提示（`torque_nag`）、Autopark、后雾灯、限速偏移等全部安全敏感控制状态机；
   3. 蓝牙（NimBLE/BLE）、语音提示（WAV/PCM/TTS）、SPIFFS 文件读写、`B40NET/recordV1` 存储格式；
-  4. `/auth/login`（`FUN_ram_480d4d52` 已导出，待转译实装）、`/ota/authorize` 与清单验签、Madrid（ESP32-C5）在线协同升级协议及云同步 `/cloud/*`。
+  4. 鉴权拦截串联至全部历史写接口、OTA 清单独立验签格式、Madrid（ESP32-C5）在线协同升级协议及云端上行 `/cloud/*`。

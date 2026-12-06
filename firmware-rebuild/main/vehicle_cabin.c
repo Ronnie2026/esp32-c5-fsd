@@ -5,6 +5,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "can_bus.h"
+#include "can_gateway.h"
 #include "esp_log.h"
 #include "firmware_online_status.h"
 #include "firmware_upload.h"
@@ -400,9 +402,19 @@ esp_err_t vin_broadcast_handler(httpd_req_t *request)
 esp_err_t gateway_status_handler(httpd_req_t *request)
 {
     (void)request;
-    char body[128];
-    snprintf(body, sizeof(body), "{\"ok\":true,\"enabled\":%s,\"connected\":false}",
-             cfg.gateway_enabled ? "true" : "false");
+    can_gateway_stats_t gw = can_gateway_snapshot();
+    bool connected = (gw.total_rx > 0);
+    char body[256];
+    snprintf(body, sizeof(body),
+             "{\"ok\":true,\"enabled\":%s,\"connected\":%s,\"canTxAllowed\":%s,"
+             "\"totalRx\":%lu,\"whitelistedRx\":%lu,\"droppedRx\":%lu,"
+             "\"busMatched\":[%lu,%lu,%lu]}",
+             cfg.gateway_enabled ? "true" : "false", connected ? "true" : "false",
+             can_bus_tx_allowed() ? "true" : "false",
+             (unsigned long)gw.total_rx, (unsigned long)gw.whitelisted_rx,
+             (unsigned long)gw.dropped_rx,
+             (unsigned long)gw.bus_matched[0], (unsigned long)gw.bus_matched[1],
+             (unsigned long)gw.bus_matched[2]);
     return send_json(request, "200 OK", body);
 }
 

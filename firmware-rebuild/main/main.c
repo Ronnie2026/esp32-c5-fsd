@@ -13,6 +13,7 @@
 #include "board_temperature.h"
 #include "can_bus.h"
 #include "can_experiment.h"
+#include "can_gateway.h"
 #include "can_recorder.h"
 #include "vehicle_cabin.h"
 #include "vehicle_features.h"
@@ -81,6 +82,7 @@ void app_main(void)
     management_cloud_init();
     can_bus_init();
     can_recorder_init();
+    can_gateway_init();
     vehicle_protocol_init();
     vehicle_features_init();
     vehicle_cabin_init();
