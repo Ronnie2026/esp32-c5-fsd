@@ -10,7 +10,7 @@
 
 - 工作目录为 `C:\Users\benbe\Documents\ChatGPT\esp32`。源码在 `firmware-rebuild\main`，从 `main.c`、`dashboard.html` 和 [README](README.md) 开始。
 - Ghidra 项目为 `analysis-P2.3.0.3\P4-Firmware-RV32.gpr`，程序名为 `p4-import.elf`。目录中还有七个原始段、提取的网页及版本路由的反编译和指令追踪记录。
-- 原始素材在 `研究对象`，包含 3,037,328 字节的 OTA 和 16,777,216 字节的 LineFlash。保留原件，重建产物归档在工程的 `artifacts`。
+- 原始素材在 `reference-firmware`，包含 3,037,328 字节的 OTA 和 16,777,216 字节的 LineFlash。保留原件，重建产物归档在工程的 `artifacts`。
 - 本地工作目录仍使用原有的 `master` 工作区。已从 GitHub 读回并校验 0.40.0 的公开源码提交 `5e00ebbe4446e700af98e9dab214c2fbc473f42c`。后续可从该分支检出 `firmware-rebuild`，本地的原始研究素材和二进制归档仍在当前工作区。[GitHub 源码分支](https://github.com/Ronnie2026/esp32-c5-fsd/tree/codex/esp32-p4-rebuild/firmware-rebuild)
 
 ## 已通过的基线
@@ -157,7 +157,7 @@ Chromium 本地模拟通过 48 条历史覆盖、UTF-8 和分块字节数、JSON
 
 在 `Ronnie2026/esp32-c5-fsd` 建立了 `codex/esp32-p4-rebuild` 分支，保留 `main` 上已有的 Ghidra 跟踪脚本。提交中的 `firmware-rebuild` 有 61 个文件，包含 C/HTML 源码、ESP-IDF 配置、依赖锁、分区 CSV 和构建工具。已从 GitHub 重新抓取分支，比较完整 Git tree 与本地待发布文件，内容一致。
 
-`build-p4.ps1` 直接核对已验证分区表的 SHA-256，因此只含源码的工作目录也能运行归档校验。使用待发布文件和本机现有 Ninja 缓存重跑成功，生成的应用、合并镜像和分区表与本地 0.37.0 归档哈希完全一致。两个原始 BIN 仍位于根目录 `研究对象`，重建镜像位于本地 `artifacts/0.37.0`。重建工程的 `.gitignore` 排除了生成物和本机配置。
+`build-p4.ps1` 直接核对已验证分区表的 SHA-256，因此只含源码的工作目录也能运行归档校验。使用待发布文件和本机现有 Ninja 缓存重跑成功，生成的应用、合并镜像和分区表与本地 0.37.0 归档哈希完全一致。两个原始 BIN 仍位于根目录 `reference-firmware`，重建镜像位于本地 `artifacts/0.37.0`。重建工程的 `.gitignore` 排除了生成物和本机配置。
 
 ### 跨启动的主机链路故障记录
 
