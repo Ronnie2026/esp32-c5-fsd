@@ -255,6 +255,49 @@ esp_err_t management_network_set_ap_auto_off(httpd_req_t *request)
         "{\"ok\":true,\"apAutoOffEnabled\":true}" : "{\"ok\":true,\"apAutoOffEnabled\":false}") : error;
 }
 
+static int format_station_radio(char *output, size_t capacity, station_uplink_status_t *sta)
+{
+    // The management HTTP task is the only reader and writer of the radio sample.
+    static wifi_ap_record_t radio;
+    static uint32_t radio_generation;
+    static int64_t sampled_us = -1;
+    static bool valid;
+    if (!sta->associated || sta->apply_pending || wifi_scan_active()) {
+        sampled_us = -1;
+    } else {
+        int64_t now = esp_timer_get_time();
+        if (sampled_us < 0 || now - sampled_us >= 2000000 || radio_generation != sta->connection_generation) {
+            radio_generation = sta->connection_generation;
+            valid = esp_wifi_sta_get_ap_info(&radio) == ESP_OK;
+            sampled_us = esp_timer_get_time();
+            *sta = station_uplink_status();
+            if (!sta->associated || sta->apply_pending || radio_generation != sta->connection_generation) {
+                sampled_us = -1;
+            }
+        }
+    }
+    if (sampled_us < 0 || !valid) {
+        return snprintf(output, capacity, "\"connectedSsid\":\"\",\"staBssid\":null,\"staChannel\":null,"
+                        "\"staBand\":null,\"rssi\":null,\"radioSampleAgeMs\":null");
+    }
+
+    char ssid[JSON_TEXT32_CAPACITY];
+    json_escape_text32(radio.ssid, ssid);
+    unsigned channel = radio.primary;
+    char channel_field[8] = "null";
+    const char *band = "null";
+    if ((channel >= 1 && channel <= 14) || channel >= 36) {
+        band = channel <= 14 ? "\"2g\"" : "\"5g\"";
+        snprintf(channel_field, sizeof(channel_field), "%u", channel);
+    }
+    return snprintf(output, capacity,
+        "\"connectedSsid\":\"%s\",\"staBssid\":\"%02x:%02x:%02x:%02x:%02x:%02x\","
+        "\"staChannel\":%s,\"staBand\":%s,\"rssi\":%d,\"radioSampleAgeMs\":%" PRIu64,
+        ssid, (unsigned)radio.bssid[0], (unsigned)radio.bssid[1], (unsigned)radio.bssid[2],
+        (unsigned)radio.bssid[3], (unsigned)radio.bssid[4], (unsigned)radio.bssid[5],
+        channel_field, band, (int)radio.rssi, (uint64_t)(esp_timer_get_time() - sampled_us) / 1000);
+}
+
 esp_err_t management_network_status_handler(httpd_req_t *request)
 {
     bool running = management_network_ap_is_running();
@@ -277,6 +320,11 @@ esp_err_t management_network_status_handler(httpd_req_t *request)
         json_escape_text32((const uint8_t *)saved.ssid, saved_ssid);
     }
     station_uplink_status_t sta = station_uplink_status();
+    char radio_json[384];
+    int radio_length = format_station_radio(radio_json, sizeof(radio_json), &sta);
+    if (radio_length < 0 || (size_t)radio_length >= sizeof(radio_json)) {
+        return httpd_resp_send_err(request, HTTPD_500_INTERNAL_SERVER_ERROR, "Wi-Fi status unavailable");
+    }
     bool online = sta.associated && sta.ip.addr != 0;
     char ip[16] = {0};
     if (online) {
@@ -297,7 +345,7 @@ esp_err_t management_network_status_handler(httpd_req_t *request)
     }
     int64_t remaining_us = ap_disable_at_us - esp_timer_get_time();
     unsigned remaining_sec = remaining_us > 0 ? (unsigned)((remaining_us + 999999) / 1000000) : 0;
-    char body[928];
+    char body[1360];
     int length = snprintf(body, sizeof(body),
         "{\"connected\":%s,\"connecting\":%s,\"enabled\":%s,\"ip\":\"%s\","
         "\"connectionState\":\"%s\",\"apRunning\":%s,\"apClients\":%u,"
@@ -305,8 +353,9 @@ esp_err_t management_network_status_handler(httpd_req_t *request)
         "\"apDefaultPasswordAvailable\":%s,"
         "\"apAutoOffAvailable\":%s,\"apAutoOffEnabled\":%s,\"apDisableInSec\":%u,"
         "\"retryInSec\":%" PRIu32 ",\"failureStreak\":%" PRIu32 ","
+        "\"connectAttempts\":%" PRIu32 ",\"disconnectEvents\":%" PRIu32 ",\"connectionGeneration\":%" PRIu32 ","
         "\"lastDisconnectAtMs\":%" PRIu64 ",\"lastDisconnectReason\":%u,"
-        "\"savedSsid\":\"%s\",\"apSsid\":\"%s\",\"apBand\":\"%s\",\"apChannel\":%u,\"dualBand\":true",
+        "\"savedSsid\":\"%s\",\"apSsid\":\"%s\",\"apBand\":\"%s\",\"apChannel\":%u,\"dualBand\":true,%s",
         online ? "true" : "false", sta.connecting ? "true" : "false",
         sta.enabled ? "true" : "false", ip, phase,
         running ? "true" : "false", clients,
@@ -314,9 +363,10 @@ esp_err_t management_network_status_handler(httpd_req_t *request)
         atomic_load(&ap_update_pending) ? "true" : "false",
         wifi_provisioning_has_default_ap_password() ? "true" : "false",
         ap_auto_off_available ? "true" : "false", ap_auto_off_enabled ? "true" : "false", remaining_sec,
-        sta.retry_in_sec, sta.failure_streak, sta.last_disconnect_ms,
+        sta.retry_in_sec, sta.failure_streak, sta.connect_attempts, sta.disconnect_events,
+        sta.connection_generation, sta.last_disconnect_ms,
         (unsigned)sta.last_disconnect_reason, saved_ssid, ssid,
-        channel == 0 ? "" : (channel <= 14 ? "2g" : "5g"), (unsigned)channel);
+        channel == 0 ? "" : (channel <= 14 ? "2g" : "5g"), (unsigned)channel, radio_json);
     if (length < 0 || (size_t)length >= sizeof(body)) {
         return httpd_resp_send_err(request, HTTPD_500_INTERNAL_SERVER_ERROR,
                                    "Wi-Fi status unavailable");

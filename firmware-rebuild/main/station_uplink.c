@@ -81,6 +81,7 @@ static void connect_station(void)
         return;
     }
     status.connecting = true;
+    if (status.connect_attempts != UINT32_MAX) ++status.connect_attempts;
     next_retry_ms = 0;
     portEXIT_CRITICAL(&status_lock);
 
@@ -181,6 +182,7 @@ static void handle_station_event(void *context, esp_event_base_t base, int32_t e
     } else if (base == WIFI_EVENT && event == WIFI_EVENT_STA_DISCONNECTED) {
         portENTER_CRITICAL(&status_lock);
         wait_disconnect_until_ms = 0;
+        if (status.disconnect_events != UINT32_MAX) ++status.disconnect_events;
         portEXIT_CRITICAL(&status_lock);
         const wifi_event_sta_disconnected_t *disconnected = data;
         schedule_retry(true, disconnected != NULL ? disconnected->reason : 0);
@@ -188,6 +190,7 @@ static void handle_station_event(void *context, esp_event_base_t base, int32_t e
         portENTER_CRITICAL(&status_lock);
         status.connecting = false;
         status.associated = status.enabled;
+        if (status.associated) ++status.connection_generation;
         next_retry_ms = 0;
         portEXIT_CRITICAL(&status_lock);
     } else if (base == WIFI_EVENT && event == WIFI_EVENT_STA_STOP) {

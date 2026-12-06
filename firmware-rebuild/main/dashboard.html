@@ -524,8 +524,14 @@
         : ["未运行"];
       setText("wifi-ap", [...apDetails, autoOffNote].filter(Boolean).join(" · "));
       apAutoOff.checked = data.apAutoOffEnabled === true;
-      setText("wifi-sta", [data.savedSsid, phase + retry, data.connected ? data.ip : "", data.applyFailed ? "设置应用失败" : ""]
-        .filter(Boolean).join(" · "));
+      const liveNetwork = typeof data.connectedSsid === "string" ? data.connectedSsid : "";
+      const radio = [data.staBand === "2g" ? "2.4 GHz" : data.staBand === "5g" ? "5 GHz" : "",
+        Number.isInteger(data.staChannel) ? "信道 " + data.staChannel : "",
+        Number.isInteger(data.rssi) ? data.rssi + " dBm" : ""].filter(Boolean).join(" / ");
+      const attempts = Number.isSafeInteger(data.connectAttempts) && Number.isSafeInteger(data.disconnectEvents)
+        ? "连接尝试 " + data.connectAttempts + " 次 / 断开 " + data.disconnectEvents + " 次" : "";
+      setText("wifi-sta", [liveNetwork || data.savedSsid, phase + retry, data.connected ? data.ip : "", radio,
+        data.applyFailed ? "设置应用失败" : "", attempts].filter(Boolean).join(" · "));
 
       const networks = data.networks.filter(network => network && typeof network.ssid === "string" &&
         network.ssid.length > 0 && Number.isInteger(network.rssi));

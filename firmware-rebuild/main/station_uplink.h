@@ -16,6 +16,9 @@ typedef struct {
     esp_ip4_addr_t ip;
     uint32_t retry_in_sec;
     uint32_t failure_streak;
+    uint32_t connect_attempts;
+    uint32_t disconnect_events;
+    uint32_t connection_generation;
     uint64_t last_disconnect_ms;
     uint8_t last_disconnect_reason;
 } station_uplink_status_t;
