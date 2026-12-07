@@ -1,5 +1,6 @@
 #include "vehicle_protocol.h"
 
+#include <inttypes.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -12,7 +13,7 @@
 #define PROTO_NVS_NS "p4_proto"
 
 static vehicle_protocol_config_t proto_cfg = {
-    .revision = 14,
+    .revision = 1,
     .automatic = true,
     .hardware = 0,
     .fsd = 0,
@@ -21,9 +22,22 @@ static vehicle_protocol_config_t proto_cfg = {
     .turn = 0,
     .lighting = 0,
     .activation_count = 0,
-    .architecture = 0,
+    .architecture = 1,
 };
 static bool proto_ready = false;
+
+static void sanitize_protocol_cfg(vehicle_protocol_config_t *c)
+{
+    if (c->revision <= 0) c->revision = 1;
+    if (c->architecture != 1u && c->architecture != 2u) c->architecture = 1u;
+    if (c->hardware != 0u && c->hardware != 1u && c->hardware != 3u && c->hardware != 4u) c->hardware = 0u;
+    if (c->fsd != 0u && c->fsd != 12u && c->fsd != 13u && c->fsd != 14u) c->fsd = 0u;
+    if (c->activation > 2u) c->activation = 0u;
+    if (c->gear > 2u) c->gear = 0u;
+    if (c->turn > 2u) c->turn = 0u;
+    if (c->lighting > 2u) c->lighting = 0u;
+    if (c->activation_count > 2u) c->activation_count = 0u;
+}
 
 void vehicle_protocol_init(void)
 {
@@ -34,6 +48,7 @@ void vehicle_protocol_init(void)
         nvs_get_blob(h, "config_v1", &proto_cfg, &len);
         nvs_close(h);
     }
+    sanitize_protocol_cfg(&proto_cfg);
     proto_ready = true;
 }
 
@@ -61,6 +76,12 @@ static bool read_u8_param(const char *query, const char *key, uint8_t *out)
     return true;
 }
 
+static const char *source_for(uint8_t value, bool automatic)
+{
+    if (value == 0u) return "unknown";
+    return automatic ? "config" : "manual";
+}
+
 esp_err_t vehicle_protocol_config_handler(httpd_req_t *request)
 {
     if (!proto_ready) {
@@ -74,7 +95,7 @@ esp_err_t vehicle_protocol_config_handler(httpd_req_t *request)
         if (!management_auth_is_authenticated(request)) {
             return send_json(request, "401 Unauthorized", "{\"ok\":false,\"error\":\"auth_required\"}");
         }
-        char body[256] = {0};
+        char body[320] = {0};
         if (request->content_len > 0 && request->content_len < sizeof(body)) {
             int r = httpd_req_recv(request, body, request->content_len);
             if (r <= 0) {
@@ -89,7 +110,10 @@ esp_err_t vehicle_protocol_config_handler(httpd_req_t *request)
         vehicle_protocol_config_t next = proto_cfg;
         char val[16];
         if (httpd_query_key_value(body, "revision", val, sizeof(val)) == ESP_OK) {
-            next.revision = (int32_t)strtol(val, NULL, 10);
+            long req_rev = strtol(val, NULL, 10);
+            if (req_rev > 0 && req_rev != proto_cfg.revision) {
+                return send_json(request, "409 Conflict", "{\"ok\":false,\"error\":\"stale_revision\"}");
+            }
         }
         if (httpd_query_key_value(body, "automatic", val, sizeof(val)) == ESP_OK) {
             next.automatic = (strcmp(val, "1") == 0 || strcmp(val, "true") == 0);
@@ -102,6 +126,8 @@ esp_err_t vehicle_protocol_config_handler(httpd_req_t *request)
         read_u8_param(body, "lighting", &next.lighting);
         read_u8_param(body, "activationCount", &next.activation_count);
         read_u8_param(body, "architecture", &next.architecture);
+        sanitize_protocol_cfg(&next);
+        next.revision = (proto_cfg.revision >= INT32_MAX - 1) ? 1 : (proto_cfg.revision + 1);
 
         nvs_handle_t h;
         esp_err_t err = nvs_open(PROTO_NVS_NS, NVS_READWRITE, &h);
@@ -116,15 +142,52 @@ esp_err_t vehicle_protocol_config_handler(httpd_req_t *request)
         proto_cfg = next;
     }
 
-    char resp[384];
-    snprintf(resp, sizeof(resp),
-        "{\"ok\":true,\"revision\":%ld,\"automatic\":%s,\"hardware\":%u,\"fsd\":%u,"
-        "\"activation\":%u,\"gear\":%u,\"turn\":%u,\"lighting\":%u,"
-        "\"activationCount\":%u,\"architecture\":%u}",
-        (long)proto_cfg.revision, proto_cfg.automatic ? "true" : "false",
+    char *resp = malloc(1280);
+    if (resp == NULL) {
+        return send_json(request, "500 Internal Server Error", "{\"ok\":false,\"error\":\"oom\"}");
+    }
+    const bool au = proto_cfg.automatic;
+    const unsigned arch = (unsigned)proto_cfg.architecture;
+    int len = snprintf(resp, 1280,
+        "{\"ok\":true,\"formatVersion\":4,\"revision\":%" PRId32 ","
+        "\"automatic\":%s,\"pendingReboot\":false,\"pendingApply\":false,\"busy\":false,"
+        "\"persistence\":\"stored\","
+        "\"hardware\":%u,\"fsd\":%u,\"activation\":%u,\"gear\":%u,"
+        "\"turn\":%u,\"lighting\":%u,\"activationCount\":%u,\"architecture\":%u,"
+        "\"cachedActivationCount\":%u,\"resolvedActivationCount\":%u,"
+        "\"cachedArchitecture\":{\"value\":%u,\"conflict\":false,\"source\":\"config\"},"
+        "\"active\":{\"hardware\":%u,\"fsd\":%u,\"activation\":%u,\"gear\":%u,"
+        "\"turn\":%u,\"lighting\":%u,\"architecture\":%u},"
+        "\"resolved\":{"
+        "\"hardware\":{\"value\":%u,\"conflict\":false,\"source\":\"%s\"},"
+        "\"fsd\":{\"value\":%u,\"conflict\":false,\"source\":\"%s\"},"
+        "\"activation\":{\"value\":%u,\"conflict\":false,\"source\":\"%s\"},"
+        "\"gear\":{\"value\":%u,\"conflict\":false,\"source\":\"%s\"},"
+        "\"turn\":{\"value\":%u,\"conflict\":false,\"source\":\"%s\"},"
+        "\"lighting\":{\"value\":%u,\"conflict\":false,\"source\":\"%s\"},"
+        "\"architecture\":{\"value\":%u,\"conflict\":false,\"source\":\"%s\"}}}",
+        (int32_t)proto_cfg.revision, au ? "true" : "false",
         (unsigned)proto_cfg.hardware, (unsigned)proto_cfg.fsd,
         (unsigned)proto_cfg.activation, (unsigned)proto_cfg.gear,
         (unsigned)proto_cfg.turn, (unsigned)proto_cfg.lighting,
-        (unsigned)proto_cfg.activation_count, (unsigned)proto_cfg.architecture);
-    return send_json(request, "200 OK", resp);
+        (unsigned)proto_cfg.activation_count, arch,
+        (unsigned)proto_cfg.activation_count, (unsigned)proto_cfg.activation_count,
+        arch,
+        (unsigned)proto_cfg.hardware, (unsigned)proto_cfg.fsd,
+        (unsigned)proto_cfg.activation, (unsigned)proto_cfg.gear,
+        (unsigned)proto_cfg.turn, (unsigned)proto_cfg.lighting, arch,
+        (unsigned)proto_cfg.hardware, source_for(proto_cfg.hardware, au),
+        (unsigned)proto_cfg.fsd, source_for(proto_cfg.fsd, au),
+        (unsigned)proto_cfg.activation, source_for(proto_cfg.activation, au),
+        (unsigned)proto_cfg.gear, source_for(proto_cfg.gear, au),
+        (unsigned)proto_cfg.turn, source_for(proto_cfg.turn, au),
+        (unsigned)proto_cfg.lighting, source_for(proto_cfg.lighting, au),
+        arch, source_for((uint8_t)arch, au));
+    if (len < 0 || len >= 1280) {
+        free(resp);
+        return send_json(request, "500 Internal Server Error", "{\"ok\":false,\"error\":\"format_overflow\"}");
+    }
+    esp_err_t ret = send_json(request, "200 OK", resp);
+    free(resp);
+    return ret;
 }

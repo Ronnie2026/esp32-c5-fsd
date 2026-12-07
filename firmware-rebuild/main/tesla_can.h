@@ -13,6 +13,9 @@ typedef struct {
     uint32_t id_118_count;
     uint32_t id_293_count;
     bool id_293_csum_ok;
+    uint8_t autopark_mode;
+    uint8_t autopark_substate;
+    uint8_t autopark_flags;
     uint32_t id_31a_count;
     bool state_31a_valid;
     uint8_t state_31a_a;
@@ -58,6 +61,22 @@ typedef struct {
     uint32_t id_286_count;
     bool id_286_csum_ok;
     uint8_t state_286_nibble;
+    uint32_t id_30a_count;
+    bool id_30a_valid;
+    uint8_t driver_seat_occupancy_raw;
+    uint8_t driver_seat_buckle_raw;
+    uint8_t driver_seatbelt_confirm_frames;
+    bool driver_seatbelt_confirmed;
+    int64_t id_30a_ts_us;
+    uint32_t id_679_count;
+    bool id_679_valid;
+    uint8_t ambient_brightness_raw;
+    uint32_t id_20e_count;
+    bool uss_front_valid;
+    uint16_t uss_front_raw[6];
+    uint32_t id_22e_count;
+    bool uss_rear_valid;
+    uint16_t uss_rear_raw[6];
     int64_t last_frame_us;
 } tesla_can_state_t;
 

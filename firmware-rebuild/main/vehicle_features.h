@@ -7,6 +7,8 @@
 
 typedef struct {
     uint8_t assist_mode;
+    uint8_t v14_activation_mode;
+    bool fsd_activation_enabled;
     bool fsd_auto_start;
     bool rear_fog_enabled;
     bool speed_target_enabled;

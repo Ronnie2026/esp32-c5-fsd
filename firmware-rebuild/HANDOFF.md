@@ -4,9 +4,9 @@
 
 每完成一个模块，验证后立即更新本交接。记录改动、镜像路径和哈希、已验证与待验证事项，以及下一步入口。若额度即将用尽，先记录当前工作区状态和仍在运行的任务，再开始下一步。
 
-最近完成的是 **0.58.1 原版 UI 交互完善（开发者模式免密直接解锁、安全声明左下角「记住我」持久化、模拟器全量 200 字段对齐与跨机交接）**。此前已从空目录验证 0.32.0 能离线构建，结果见 [ESP32-P4 离线空目录构建](#esp32-p4-离线空目录构建)。
+最近完成的是 **0.59.0 RV32 二进制级反汇编审计、CAN 高危缺陷修复、P0 JSON 全对齐、P1 错误日志落盘导出与主机原生 C + ESP-IDF 6.1.0 真实编译验证**。此前已从空目录验证 0.32.0 能离线构建，结果见 [ESP32-P4 离线空目录构建](#esp32-p4-离线空目录构建)。
 
-目标是把 P2.3.0.3 的已确认功能逐个重建成可维护的 ESP-IDF 工程，按功能组产出可校验的 ESP32-P4 镜像。当前本地构建基线为 **0.58.1**（已推送 GitHub `main`）。全套前端交互（0 Console/HTTP 错误）、CAN 核心与外围模块（144 项离线仿真断言）均已就绪，待硬件到手后按清单开展上板/录包/台架验收。
+目标是把 P2.3.0.3 的已确认功能逐个重建成可维护的 ESP-IDF 工程，按功能组产出可校验的 ESP32-P4 镜像。当前工作区完成 **0.59.0**（基于上游 `main` `v0.58.1`），**已完成本机 `cc` 编译真实 C 模块单测（32 项）+ Python 离线回归（147 项）+ macOS ESP-IDF v6.1.0 `idf.py build` 真实固件编译通过**；尚未在真实 ESP32-P4 + ESP32-C5 硬件与实车/台架总线联调。
 
 - 工作目录为 `C:\Users\benbe\Documents\ChatGPT\esp32`。源码在 `firmware-rebuild\main`，从 `main.c`、`dashboard.html` 和 [README](README.md) 开始。
 - Ghidra 项目为 `analysis-P2.3.0.3\P4-Firmware-RV32.gpr`，程序名为 `p4-import.elf`。目录中还有七个原始段、提取的网页及版本路由的反编译和指令追踪记录。
@@ -22,6 +22,35 @@
 | [分区表](artifacts/0.58.1/partitions.bin) | 与原版 `0x8000` 逐字节一致，SHA-256 `6731888B421C3946DAC16356659877021E0F46DBD1C55ABAFA17989EB7265387` |
 | 前端主界面嵌入与浏览器实测 | [dashboard.html](main/dashboard.html)（`T-2CAN FSD 设置` + `#canTxSafetyBar` + 开发者模式免密 + 安全声明「记住我」），内置浏览器全量复核通过（**0 Console Error / 0 HTTP >= 400**） |
 | 离线测试套件 | `test_can_parity.py` (41) + `test_can_control_loop.py` (41) + `test_can_helpers_and_gw.py` (33) + `test_peripherals_v057.py` (29) = **144/144 全过** |
+
+### v0.59.0 二进制深度审计、CAN 可靠性修复、P0/P1 落地与真实编译验证（2026-12-07）
+
+1. **RV32 二进制级核查与可信度审计（[rv32-parity-audit.md](../analysis-P2.3.0.3/rv32-parity-audit.md)）**：
+   - 使用 `riscv32-esp-elf-objdump` 直接反汇编 `p4-import.elf` 确认：
+     1. **`0x3EE` 位级缺陷修复（[can_helpers.c](main/can_helpers.c) + [test_can_helpers_and_gw.py](tools/test_can_helpers_and_gw.py)）**：`FUN_ram_480fd3d8` 中 `uStack_f0 |= 0x00400080` 按小端序作用于 `data[3] |= 0x80` 与 `data[5] |= 0x40`，`data[4]` 保持原值；原 `can_helpers.c` 误置 `data[4] |= 0x80` 且漏置 `data[3]` bit7，现已修正。
+     2. **网关跨总线盲转发风险清除（[can_gateway.c](main/can_gateway.c)）**：扫描全代码段确认 `FUN_ram_4807c66a` 仅有两个调用方（`0x4812857a`、`0x481598f6`），本质为 RX 去重与 `2500ms` 保鲜过滤器；已将 `GW_ENABLE_BLIND_BRIDGE_TX` 设为 `0` 默认禁用盲广播 TX，防止开启 TX 后在共享 ID 上产生总线冲突或回环风暴。
+     3. **车控位掩码误映射清除（[can_control_loop.c](main/can_control_loop.c)）**：移除毫无二进制依据的 `rear_fog_enabled -> CAN_TX_ACTION_TERTIARY` 映射，仅允许由已核实的状态条件驱动并保持严格门控。
+     4. **OTA 信任根停点闭合（`0x4816cf80..0x4816d146`）**：确认原版在 `.rodata @ 0x482973e4` 硬编码 `179` 字节 ECDSA P-256 公钥并调用 `mbedtls_pk_verify(SHA256)` 验签；默认服务源为 `https://119.28.188.189:8443` / `https://gjht.jzgmgw.com`。
+2. **P0（C 固件后端 JSON 与 [dashboard.html](main/dashboard.html) 校验逻辑 1:1 对齐）**：
+   - [vehicle_protocol.c](main/vehicle_protocol.c)：补齐 `formatVersion: 4`、`architecture` (`1|2`)、`cachedArchitecture`、`active`、`resolved` 嵌套字段与 `revision` 冲突校验。
+   - [vehicle_cabin.c](main/vehicle_cabin.c)：`cfg_v2` NVS 持久化扩展；`/ambient_config` 补齐 `zones[6]`、`welcome*` (7 键)、`blindSpot*` (5 键)、`available`/`blockedReason`/`persistence`；`/api/seat/scenes` 修正默认槽位为 `occupiedSlot: 5 / emptySlot: 6`；`/config/uss_radar` 严格对齐前端范围校验；`/driver_profiles` 补齐 `drivers[]`。
+   - [web_diagnostics.c](main/web_diagnostics.c)：`GET /health` 接入 `board_temperature_read()`，输出 `tempValid`、`tempLevel`、`chipTempCx10` 与系统 `level`。
+3. **P1（错误日志环形缓存、SPIFFS 双文件轮转与网页导出）**：
+   - 新增 [board_error_log.h](main/board_error_log.h) 与 [board_error_log.c](main/board_error_log.c)，接入 [CMakeLists.txt](main/CMakeLists.txt) 与 [main.c](main/main.c)：
+     - 包装 `esp_log_set_vprintf()`，仅在非 ISR、非重入条件下过滤 `W (`/`E (` 写入 `16 KiB` RAM 环形缓存，由独立 `4096 B` 栈后台任务异步落盘至 `/spiffs/error.log`（`64 KiB` 上限，轮转 `/spiffs/error.log.1`）。
+     - 注册 `GET /api/logs/errors`（支持 `?download=1` 附件下载，SPIFFS 无文件时回退 RAM 缓存）与鉴权保护的 `POST /api/logs/errors/clear`。
+4. **真实验证证据（2026-12-07 macOS）**：
+   - **主机原生 C 单元测试（[test_c_native_parity.py](tools/test_c_native_parity.py)）**：`cc -std=c11 -Wall -Wextra -Werror` 直接编译真实 `can_tx_encoder.c`、`can_helpers.c`、`can_gateway.c`、`board_error_log.c`，**32 项原生 C 断言 + 4 项 P0/P1 schema 检查全过**。
+   - **离线回归测试**：`test_can_parity.py` (`41`) + `test_can_control_loop.py` (`41`) + `test_can_helpers_and_gw.py` (`32`) + `test_peripherals_v057.py` (`29`) + `test_c_native_parity.py` (`36`) = **179/179 全过**。
+   - **ESP-IDF v6.1.0 真实编译**：同步修复 [board_boot.c](main/board_boot.c) GCC 15 `-Werror=format-truncation`（`format_session` 缓冲区 `512 -> 640`），`idf.py set-target esp32p4 && idf.py build` 成功产出 `build/p4_status_rebuild.bin`（`0x21ec70` = `2,223,216` 字节，余 `65%`，SHA-256 `04C7F47BDFD2E9426BF736310829A03A7567B771AB515DF4E4B7C4AE9C93DADA`），分区表与 `releases/v0.58.1/partitions.bin` SHA-256 一致（`6731888B...`），`sdkconfig` 中 `# CONFIG_P4_ALLOW_UNVERIFIED_CAN_TX is not set`（默认纯 `listen-only`）。
+   - **Ghidra 12.2 深度反编译、零 404 路由补齐与 FSD 激活确认子机移植（同日续做）**：
+     - 安装本机 Ghidra 12.2 并只读导出 FSD 激活/DND/缺失路由反编译归档（`fsd-activation-dnd-decompile.txt`、`fsd-dnd-deep-decompile.txt`、`fsd-state-machines-decompile.txt`、`dnd-core-mask-decompile.txt`、`missing-routes-decompile.txt`、`route-handlers-decompile.txt`），同步更新 [rv32-parity-audit.md](../analysis-P2.3.0.3/rv32-parity-audit.md) 第 6 节。
+     - 补齐 11 条缺失/别名 HTTP 路由：[management_auth.c](main/management_auth.c)（`POST /auth/logout`、`GET /device/identity`）、[can_bus.c](main/can_bus.c)（`/api/can/country7ff`）、[management_cloud.c](main/management_cloud.c)（`GET /cloud/settings/conflicts` 及 `/fsd_records`、`/live`、`/clock`、`/server/config`、`/server/status`、`/server/sync`、`/server/test`）并在 [main.c](main/main.c) 注册（`max_uri_handlers = 144`）。
+     - [can_control_loop.c](main/can_control_loop.c) 与 [vehicle_features.c](main/vehicle_features.c) 接入 `fsd_activation_enabled` 总控门控、补全 `/torque_nag/status` 26+ 项字段契约，并移植 `FUN_ram_4811d968` 的 `0x3C2` 激活确认子机（`IDLE/ARMING/CONFIRMING/RETRY_PENDING/CONFIRMED/COOLDOWN`）。
+5. **仍待实机/台架验证项**：
+   - 真机上电串口检查（P4↔C5 SDIO 链路、SPIFFS 挂载读写、RTC/NVS、真实温度传感器读数）；
+   - `listen-only` 实车 CAN 录包回放 & 双板 USB-CAN 分析仪台架报文对拍（含 `0x273` 三路子状态机与 `action_mask` 实车触发确认）；
+   - 配置真实 I2S GPIO（当前 `-1`）、BLE 避障输入源、云端 `https://` 端点与 `p4_ota_sec/pub_pem` 公钥（可在 NVS 注入 `0x482973e4` 公钥）以及实机网页浏览器与 C 固件端到端验证。
 
 ### v0.58.1 UI 免密/记住我、模拟器对齐与跨机接续指南（2026-12-06）
 

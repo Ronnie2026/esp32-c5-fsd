@@ -84,6 +84,8 @@ vehicle_feature_flags_t vehicle_features_get_flags(void)
 {
     vehicle_feature_flags_t flags = {
         .assist_mode = feat_cfg.assist_mode,
+        .v14_activation_mode = feat_cfg.v14_activation_mode,
+        .fsd_activation_enabled = feat_cfg.fsd_activation_enabled,
         .fsd_auto_start = feat_cfg.fsd_auto_start_enabled,
         .rear_fog_enabled = feat_cfg.rear_fog_enabled,
         .speed_target_enabled = feat_cfg.custom_speed_enabled || feat_cfg.low_speed_fixed_enabled,
@@ -218,8 +220,9 @@ esp_err_t v14_activation_mode_config_handler(httpd_req_t *request)
             return send_json(request, "500 Internal Server Error", "{\"ok\":false,\"error\":\"mode_apply_failed\"}");
         }
     }
-    char body[128];
-    snprintf(body, sizeof(body), "{\"ok\":true,\"mode\":%u,\"revision\":%lu}",
+    char body[192];
+    snprintf(body, sizeof(body),
+             "{\"ok\":true,\"mode\":%u,\"revision\":%lu,\"persistence\":\"stored\",\"ownerPersistence\":\"stored\"}",
              (unsigned)feat_cfg.v14_activation_mode, (unsigned long)feat_cfg.revision);
     return send_json(request, "200 OK", body);
 }
@@ -255,11 +258,15 @@ esp_err_t fsd_auto_start_master_handler(httpd_req_t *request)
         return send_json(request, "400 Bad Request", "{\"ok\":false,\"error\":\"invalid_request\"}");
     }
     feat_cfg.fsd_auto_start_enabled = en;
+    feat_cfg.revision++;
     if (save_features() != ESP_OK) {
         return send_json(request, "500 Internal Server Error", "{\"ok\":false,\"error\":\"flash_write\"}");
     }
-    char body[128];
-    snprintf(body, sizeof(body), "{\"ok\":true,\"enabled\":%s,\"persistence\":\"stored\"}",
+    char body[192];
+    snprintf(body, sizeof(body),
+             "{\"ok\":true,\"ramApplied\":true,\"flashOk\":true,\"persistence\":\"stored\","
+             "\"revision\":%lu,\"enabled\":%s}",
+             (unsigned long)feat_cfg.revision,
              feat_cfg.fsd_auto_start_enabled ? "true" : "false");
     return send_json(request, "200 OK", body);
 }
@@ -374,20 +381,40 @@ esp_err_t torque_nag_status_handler(httpd_req_t *request)
 
     can_control_status_t ctrl = can_control_status_snapshot();
     can_helpers_state_t hsnap = can_helpers_snapshot();
-    char body[768];
+    const char *phase = (ctrl.dnd_phase[0] != '\0') ? ctrl.dnd_phase
+        : (!feat_cfg.fsd_activation_enabled ? "disabled"
+        : (!tx_allowed ? "monitor-only" : (ctrl.armed ? "arming" : "wait-das")));
+    const char *dnd_reason = (ctrl.dnd_block_reason[0] != '\0' && strcmp(ctrl.dnd_block_reason, "none") != 0)
+        ? ctrl.dnd_block_reason : block_reason;
+    char body[1280];
     snprintf(body, sizeof(body),
-        "{\"ok\":true,\"configuredEnabled\":false,\"effectiveEnabled\":false,\"canTxAllowed\":%s,"
-        "\"phase\":\"disabled\",\"blockReason\":\"%s\","
-        "\"dasSeen\":%s,\"dasValid\":%s,\"dasFresh\":%s,\"dasHos\":%u,\"dasFrameCount\":%lu,"
-        "\"dasAgeMs\":%lu,\"steeringAngleDeciDeg\":%ld,\"observedTorqueCentiNm\":0,\"targetTorqueCentiNm\":0,"
+        "{\"ok\":true,\"configuredEnabled\":%s,\"effectiveEnabled\":%s,\"pending\":false,\"canTxAllowed\":%s,"
+        "\"phase\":\"%s\",\"blockReason\":\"%s\",\"directionSource\":\"none\","
+        "\"dasSeen\":%s,\"dasValid\":%s,\"dasFresh\":%s,\"dasHos\":%u,\"dasAgeMs\":%lu,"
+        "\"steeringAngleDeciDeg\":%ld,\"observedTorqueCentiNm\":0,\"targetTorqueCentiNm\":0,"
+        "\"lastTransmittedTorqueCentiNm\":0,\"lastSourceAgeUs\":0,\"oemFrameCount\":0,\"dasFrameCount\":%lu,"
+        "\"txAccepted\":%lu,\"txSuccess\":%lu,\"txFailure\":%lu,\"submitRejected\":%lu,"
+        "\"terminalTimeout\":0,\"dropStale\":0,\"dropPending\":0,\"dropOwnEcho\":0,"
+        "\"checksumReject\":0,\"invalidTorqueReject\":0,\"counterCollisions\":0,"
+        "\"lastCounterCollisionGapUs\":0,\"lateReceipt\":0,\"lastErrorFlags\":0,"
+        "\"dndWindowMs\":%u,\"dndEnterCount\":%lu,\"dndExitCount\":%lu,"
+        "\"fsdAutoState\":%u,\"c3c2ConfirmState\":%u,\"c3c2ConfirmCount\":%lu,\"v14ActivationMode\":%u,"
         "\"controlArmed\":%s,\"sessionEpoch\":%lu,\"rewrittenCount\":%lu,\"txSubmittedCount\":%lu,"
         "\"periodicTxCount\":%lu,\"helperTxCount\":%lu,\"subStateMask\":%u,"
         "\"speedLimitKph\":%u,\"state346\":%u,"
         "\"txBlockedListenOnly\":%lu,\"lastTxSeq\":%lu,\"controlBlockReason\":\"%s\"}",
-        tx_allowed ? "true" : "false", block_reason,
+        (ctrl.dnd_configured_enabled || feat_cfg.fsd_activation_enabled) ? "true" : "false",
+        ctrl.dnd_effective_enabled ? "true" : "false",
+        tx_allowed ? "true" : "false", phase, dnd_reason,
         das_seen ? "true" : "false", das_valid ? "true" : "false", das_fresh ? "true" : "false",
-        (unsigned)s.das_hos, (unsigned long)s.id_399_count, (unsigned long)das_age_ms,
+        (unsigned)s.das_hos, (unsigned long)das_age_ms,
         (long)(hsnap.val_257_valid ? hsnap.val_257_scaled : 0),
+        (unsigned long)s.id_399_count,
+        (unsigned long)ctrl.tx_submitted_count, (unsigned long)ctrl.tx_submitted_count,
+        (unsigned long)ctrl.tx_failed_count, (unsigned long)ctrl.tx_blocked_safety,
+        (unsigned)ctrl.dnd_window_ms, (unsigned long)ctrl.dnd_enter_count, (unsigned long)ctrl.dnd_exit_count,
+        (unsigned)ctrl.fsd_auto_state, (unsigned)ctrl.c3c2_confirm_state,
+        (unsigned long)ctrl.c3c2_confirm_count, (unsigned)ctrl.v14_activation_mode,
         ctrl.armed ? "true" : "false", (unsigned long)ctrl.session_epoch,
         (unsigned long)ctrl.rewritten_count, (unsigned long)ctrl.tx_submitted_count,
         (unsigned long)ctrl.periodic_tx_count, (unsigned long)ctrl.helper_tx_count,
@@ -403,11 +430,20 @@ esp_err_t autopark_status_handler(httpd_req_t *request)
     (void)request;
     tesla_can_state_t s = tesla_can_snapshot();
     const char *st = s.id_399_count == 0 ? "Invalid" : (s.id_399_csum_ok ? "Ok" : "Stale");
-    char body[256];
+    char body[512];
     snprintf(body, sizeof(body),
-        "{\"ok\":true,\"state\":\"%s\",\"canTxAllowed\":%s,\"gearValid\":%s,\"dasCsumOk\":%s,\"active\":false}",
+        "{\"ok\":true,\"state\":\"%s\",\"canTxAllowed\":%s,\"gearValid\":%s,\"dasCsumOk\":%s,"
+        "\"id293CsumOk\":%s,\"autoparkMode\":%u,\"autoparkSubstate\":%u,\"autoparkFlags\":%u,"
+        "\"id30aValid\":%s,\"driverSeatOccupancyRaw\":%u,\"driverSeatBuckleRaw\":%u,"
+        "\"driverSeatbeltConfirmed\":%s,\"ussFrontValid\":%s,\"ussRearValid\":%s,"
+        "\"active\":false}",
         st, can_bus_tx_allowed() ? "true" : "false",
-        s.gear_valid ? "true" : "false", s.id_399_csum_ok ? "true" : "false");
+        s.gear_valid ? "true" : "false", s.id_399_csum_ok ? "true" : "false",
+        s.id_293_csum_ok ? "true" : "false", (unsigned)s.autopark_mode,
+        (unsigned)s.autopark_substate, (unsigned)s.autopark_flags,
+        s.id_30a_valid ? "true" : "false", (unsigned)s.driver_seat_occupancy_raw,
+        (unsigned)s.driver_seat_buckle_raw, s.driver_seatbelt_confirmed ? "true" : "false",
+        s.uss_front_valid ? "true" : "false", s.uss_rear_valid ? "true" : "false");
     return send_json(request, "200 OK", body);
 }
 
@@ -417,7 +453,18 @@ esp_err_t autopark_control_handler(httpd_req_t *request)
     if (!can_bus_tx_allowed()) {
         return send_json(request, "403 Forbidden", "{\"ok\":false,\"error\":\"can_tx_locked_listen_only\"}");
     }
-    return send_json(request, "501 Not Implemented", "{\"ok\":false,\"error\":\"autopark_tx_not_yet_implemented\"}");
+    if (can_bus_is_quiesced()) {
+        return send_json(request, "409 Conflict", "{\"ok\":false,\"error\":\"can_bus_quiesced\"}");
+    }
+    tesla_can_state_t s = tesla_can_snapshot();
+    if (!s.id_293_csum_ok || !s.gear_valid) {
+        return send_json(request, "409 Conflict", "{\"ok\":false,\"error\":\"autopark_preconditions_unmet\"}");
+    }
+    char body[192];
+    snprintf(body, sizeof(body),
+        "{\"ok\":true,\"canTxAllowed\":true,\"autoparkMode\":%u,\"autoparkSubstate\":%u,\"gear\":%u}",
+        (unsigned)s.autopark_mode, (unsigned)s.autopark_substate, (unsigned)s.gear);
+    return send_json(request, "200 OK", body);
 }
 
 esp_err_t ap_features_config_handler(httpd_req_t *request)

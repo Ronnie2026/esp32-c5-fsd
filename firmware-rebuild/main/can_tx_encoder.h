@@ -42,6 +42,18 @@ bool can_tx_rewrite_frame(const can_tx_frame_t *in, can_tx_frame_t *out, uint8_t
  */
 esp_err_t can_tx_submit_rewritten(const can_tx_frame_t *in, uint8_t action_mask, int timeout_ms);
 
+/**
+ * Rewrite an observed 8-byte Bus 0 0x293 autopark frame per FUN_ram_4811f5c2
+ * (0x95 checksum, d[3] bit0=1, d[6] high-nibble +0x10 rolling counter).
+ */
+bool can_tx_rewrite_0x293_autopark(const can_tx_frame_t *in, can_tx_frame_t *out);
+
+/**
+ * Rewrite an observed 8-byte Bus 2 0x30A seatbelt frame per FUN_ram_480fca76
+ * (0x0D checksum, forces occ=1/buckle=1 when not already latched, d[6] +0x10).
+ */
+bool can_tx_rewrite_0x30a_seatbelt(const can_tx_frame_t *in, can_tx_frame_t *out);
+
 #ifdef __cplusplus
 }
 #endif

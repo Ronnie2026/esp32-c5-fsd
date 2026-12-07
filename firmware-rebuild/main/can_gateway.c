@@ -14,7 +14,10 @@
 #define GW_SLOT_COUNT 8
 #define GW_WINDOW_MS 2500u
 #define GW_WINDOW_US 2500000LL
-#define GW_FWD_QUEUE_DEPTH 16
+// Binary audit of p4-import.elf (callers 0x4812857a & 0x481598f6) proved FUN_ram_4807c66a
+// is an RX dedup/freshness filter, NOT an indiscriminate cross-bus broadcaster.
+// Keep active cross-bus TX disabled to prevent CAN arbitration collisions / loops on shared IDs.
+#define GW_ENABLE_BLIND_BRIDGE_TX 0
 
 typedef struct {
     bool valid;
@@ -28,21 +31,26 @@ typedef struct {
     uint32_t last_bus_ms;
 } gw_bus_state_t;
 
+#if GW_ENABLE_BLIND_BRIDGE_TX
+#define GW_FWD_QUEUE_DEPTH 16
 typedef struct {
     uint8_t src_bus;
     uint8_t dlc;
     uint32_t id;
     uint8_t data[8];
 } gw_fwd_item_t;
+#endif
 
 static portMUX_TYPE gw_lock = portMUX_INITIALIZER_UNLOCKED;
 static can_gateway_stats_t stats;
 static gw_slot_state_t gw_slots[CAN_BUS_COUNT][GW_SLOT_COUNT];
 static gw_bus_state_t gw_buses[CAN_BUS_COUNT];
 
+#if GW_ENABLE_BLIND_BRIDGE_TX
 static QueueHandle_t gw_fwd_queue = NULL;
 static StaticQueue_t gw_fwd_queue_buf;
 static uint8_t gw_fwd_queue_storage[GW_FWD_QUEUE_DEPTH * sizeof(gw_fwd_item_t)];
+#endif
 
 int8_t IRAM_ATTR can_gateway_slot_for(uint8_t bus, uint32_t id)
 {
@@ -147,8 +155,8 @@ static void IRAM_ATTR can_gateway_rx_tap(uint8_t bus, const twai_frame_t *frame,
     b->last_bus_ms = now_ms;
     stats.whitelisted_rx++;
     stats.bus_matched[bus]++;
+#if GW_ENABLE_BLIND_BRIDGE_TX
     taskEXIT_CRITICAL_ISR(&gw_lock);
-
     if (gw_fwd_queue != NULL) {
         uint8_t dlc = frame->header.dlc > 8 ? 8 : (uint8_t)frame->header.dlc;
         gw_fwd_item_t item;
@@ -162,8 +170,19 @@ static void IRAM_ATTR can_gateway_rx_tap(uint8_t bus, const twai_frame_t *frame,
             portYIELD_FROM_ISR();
         }
     }
+#else
+    // Blind cross-bus bridging is disabled; count whitelisted peer frames without auto-TX.
+    for (uint8_t dst = 0; dst < CAN_BUS_COUNT; ++dst) {
+        if (dst != bus && can_gateway_slot_for(dst, frame->header.id) >= 0) {
+            stats.forward_blocked++;
+            break;
+        }
+    }
+    taskEXIT_CRITICAL_ISR(&gw_lock);
+#endif
 }
 
+#if GW_ENABLE_BLIND_BRIDGE_TX
 static void can_gw_task(void *arg)
 {
     (void)arg;
@@ -211,16 +230,19 @@ static void can_gw_task(void *arg)
         }
     }
 }
+#endif
 
 void can_gateway_init(void)
 {
+#if GW_ENABLE_BLIND_BRIDGE_TX
     if (gw_fwd_queue == NULL) {
         gw_fwd_queue = xQueueCreateStatic(GW_FWD_QUEUE_DEPTH, sizeof(gw_fwd_item_t),
                                           gw_fwd_queue_storage, &gw_fwd_queue_buf);
         xTaskCreate(can_gw_task, "can_gw", 3072, NULL, 4, NULL);
     }
+#endif
     can_bus_register_rx_tap(can_gateway_rx_tap);
-    ESP_LOGI(TAG, "CAN gateway 24-slot filter & active forwarder registered (FUN_ram_4807c66a)");
+    ESP_LOGI(TAG, "CAN gateway 24-slot RX filter registered (FUN_ram_4807c66a, blind TX disabled)");
 }
 
 can_gateway_stats_t can_gateway_snapshot(void)

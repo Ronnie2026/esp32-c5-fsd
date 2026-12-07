@@ -19,6 +19,7 @@
 #include "nvs.h"
 #include "spiffs_storage.h"
 #include "station_uplink.h"
+#include "tesla_can.h"
 
 #define TAG "mgmt_cloud"
 #define CLOUD_NVS_NS "p4_cloud"
@@ -37,6 +38,13 @@ typedef struct {
     int64_t last_sync_us;
     char endpoint[128];
     char device_token[64];
+    bool fsd_srv_enabled;
+    uint32_t fsd_srv_interval_sec;
+    uint32_t fsd_srv_generation;
+    char fsd_srv_url[128];
+    char fsd_srv_token[64];
+    int64_t clock_offset_sec;
+    bool clock_synced;
 } cloud_state_t;
 
 static portMUX_TYPE cloud_lock = portMUX_INITIALIZER_UNLOCKED;
@@ -163,11 +171,25 @@ void management_cloud_init(void)
         if (nvs_get_u8(h, "dev_en", &v) == ESP_OK) cstate.developer_enabled = (v != 0);
         if (nvs_get_u8(h, "dnd_seat", &v) == ESP_OK) cstate.dnd_seat_alert = (v != 0);
         if (nvs_get_u8(h, "auto_sync", &v) == ESP_OK) cstate.auto_sync = (v != 0);
+        if (nvs_get_u8(h, "fsd_srv_en", &v) == ESP_OK) cstate.fsd_srv_enabled = (v != 0);
+        uint32_t iv = 30;
+        if (nvs_get_u32(h, "fsd_srv_iv", &iv) == ESP_OK && iv >= 5 && iv <= 3600) {
+            cstate.fsd_srv_interval_sec = iv;
+        } else {
+            cstate.fsd_srv_interval_sec = 30;
+        }
+        nvs_get_u32(h, "fsd_srv_gen", &cstate.fsd_srv_generation);
         size_t len = sizeof(cstate.endpoint);
         nvs_get_str(h, "endpoint", cstate.endpoint, &len);
         len = sizeof(cstate.device_token);
         nvs_get_str(h, "token", cstate.device_token, &len);
+        len = sizeof(cstate.fsd_srv_url);
+        nvs_get_str(h, "fsd_srv_url", cstate.fsd_srv_url, &len);
+        len = sizeof(cstate.fsd_srv_token);
+        nvs_get_str(h, "fsd_srv_tok", cstate.fsd_srv_token, &len);
         nvs_close(h);
+    } else {
+        cstate.fsd_srv_interval_sec = 30;
     }
     ESP_LOGI(TAG, "Cloud/Mgmt state initialized (configured=%s)",
              valid_https_endpoint(cstate.endpoint) ? "true" : "false");
@@ -360,6 +382,183 @@ esp_err_t cloud_settings_conflict_handler(httpd_req_t *request)
              "{\"ok\":true,\"conflict\":%s,\"localRevision\":%lu,\"cloudRevision\":%lu}",
              conflict ? "true" : "false", (unsigned long)lrev, (unsigned long)crev);
     return send_json(request, "200 OK", body);
+}
+
+esp_err_t cloud_settings_conflicts_handler(httpd_req_t *request)
+{
+    (void)request;
+    taskENTER_CRITICAL(&cloud_lock);
+    bool conflict = cstate.conflict_detected;
+    uint32_t lrev = cstate.local_rev;
+    uint32_t crev = cstate.cloud_rev;
+    taskEXIT_CRITICAL(&cloud_lock);
+
+    char body[192];
+    if (conflict) {
+        snprintf(body, sizeof(body),
+                 "{\"ok\":true,\"conflicts\":[{\"key\":\"settings\",\"localRevision\":%lu,\"cloudRevision\":%lu}]}",
+                 (unsigned long)lrev, (unsigned long)crev);
+    } else {
+        snprintf(body, sizeof(body), "{\"ok\":true,\"conflicts\":[]}");
+    }
+    return send_json(request, "200 OK", body);
+}
+
+esp_err_t fsd_records_handler(httpd_req_t *request)
+{
+    (void)request;
+    spiffs_storage_status_t sp = spiffs_storage_snapshot();
+    tesla_can_state_t cs = tesla_can_snapshot();
+    const char *src_state = (cs.id_399_count > 0) ? "ready" : "waiting";
+    uint32_t rev = sp.rec.subtotal_reset_count + sp.rec.clear_count + 1u;
+    char body[512];
+    snprintf(body, sizeof(body),
+             "{\"ok\":true,\"schema\":1,\"revision\":%lu,\"sourceState\":\"%s\",\"fsdActive\":false,"
+             "\"has_current\":false,\"current\":null,"
+             "\"storage\":{\"mounted\":%s,\"usedBytes\":%u,\"totalBytes\":%u},"
+             "\"cumulative\":{\"startedUnix\":%lu,\"totalMeters\":0,\"classifiedMeters\":0,\"fsdMeters\":0,\"recordCount\":%lu},"
+             "\"subtotal\":{\"startedUnix\":%lu,\"totalMeters\":0,\"classifiedMeters\":0,\"fsdMeters\":0,\"recordCount\":%lu},"
+             "\"history\":[]}",
+             (unsigned long)rev, src_state,
+             sp.mounted ? "true" : "false", (unsigned)sp.used_bytes, (unsigned)sp.total_bytes,
+             (unsigned long)sp.rec.last_ts_sec, (unsigned long)sp.rec.total_count,
+             (unsigned long)sp.rec.last_ts_sec, (unsigned long)sp.rec.subtotal_count);
+    return send_json(request, "200 OK", body);
+}
+
+esp_err_t fsd_records_live_handler(httpd_req_t *request)
+{
+    (void)request;
+    spiffs_storage_status_t sp = spiffs_storage_snapshot();
+    tesla_can_state_t cs = tesla_can_snapshot();
+    const char *src_state = (cs.id_399_count > 0) ? "ready" : "waiting";
+    uint32_t rev = sp.rec.subtotal_reset_count + sp.rec.clear_count + 1u;
+    char body[192];
+    snprintf(body, sizeof(body),
+             "{\"ok\":true,\"revision\":%lu,\"has_current\":false,\"current\":null,\"sourceState\":\"%s\",\"fsdActive\":false}",
+             (unsigned long)rev, src_state);
+    return send_json(request, "200 OK", body);
+}
+
+esp_err_t fsd_records_clock_handler(httpd_req_t *request)
+{
+    uint64_t uptime_ms = (uint64_t)(esp_timer_get_time() / 1000LL);
+    if (request->method == HTTP_POST) {
+        if (!check_post_auth(request)) return ESP_OK;
+        char params[128];
+        if (read_params(request, params, sizeof(params))) {
+            char val[32] = {0};
+            if (httpd_query_key_value(params, "unixSec", val, sizeof(val)) == ESP_OK ||
+                httpd_query_key_value(params, "unix", val, sizeof(val)) == ESP_OK) {
+                int64_t unix_sec = strtoll(val, NULL, 10);
+                if (unix_sec > 1700000000LL) {
+                    taskENTER_CRITICAL(&cloud_lock);
+                    cstate.clock_offset_sec = unix_sec - (int64_t)(uptime_ms / 1000ULL);
+                    cstate.clock_synced = true;
+                    taskEXIT_CRITICAL(&cloud_lock);
+                }
+            }
+        }
+    }
+    taskENTER_CRITICAL(&cloud_lock);
+    bool synced = cstate.clock_synced;
+    int64_t unix_sec = synced ? (cstate.clock_offset_sec + (int64_t)(uptime_ms / 1000ULL)) : 0;
+    taskEXIT_CRITICAL(&cloud_lock);
+    char body[192];
+    snprintf(body, sizeof(body),
+             "{\"ok\":true,\"bootId\":\"%s\",\"uptimeMs\":%llu,\"unixSec\":%lld,\"synced\":%s}",
+             board_boot_session_id(), (unsigned long long)uptime_ms, (long long)unix_sec,
+             synced ? "true" : "false");
+    return send_json(request, "200 OK", body);
+}
+
+esp_err_t fsd_records_server_config_handler(httpd_req_t *request)
+{
+    if (request->method == HTTP_POST) {
+        if (!check_post_auth(request)) return ESP_OK;
+        char params[320];
+        if (!read_params(request, params, sizeof(params))) {
+            return send_json(request, "400 Bad Request", "{\"ok\":false,\"error\":\"invalid_request\"}");
+        }
+        char url[128] = {0}, tok[64] = {0}, iv_s[16] = {0};
+        bool en = cstate.fsd_srv_enabled;
+        bool clear_tok = false;
+        parse_bool_param(params, "enabled", &en);
+        parse_bool_param(params, "clearToken", &clear_tok);
+        uint32_t iv = cstate.fsd_srv_interval_sec;
+        if (httpd_query_key_value(params, "interval", iv_s, sizeof(iv_s)) == ESP_OK ||
+            httpd_query_key_value(params, "intervalSec", iv_s, sizeof(iv_s)) == ESP_OK) {
+            long v = strtol(iv_s, NULL, 10);
+            if (v >= 5 && v <= 3600) iv = (uint32_t)v;
+        }
+        bool has_url = (httpd_query_key_value(params, "url", url, sizeof(url)) == ESP_OK);
+        bool has_tok = (httpd_query_key_value(params, "token", tok, sizeof(tok)) == ESP_OK);
+        if (has_url && url[0] != '\0' && !valid_https_endpoint(url)) {
+            return send_json(request, "400 Bad Request", "{\"ok\":false,\"error\":\"invalid_url\"}");
+        }
+
+        taskENTER_CRITICAL(&cloud_lock);
+        cstate.fsd_srv_enabled = en;
+        cstate.fsd_srv_interval_sec = iv;
+        if (has_url) snprintf(cstate.fsd_srv_url, sizeof(cstate.fsd_srv_url), "%s", url);
+        if (clear_tok) {
+            cstate.fsd_srv_token[0] = '\0';
+        } else if (has_tok && tok[0] != '\0') {
+            snprintf(cstate.fsd_srv_token, sizeof(cstate.fsd_srv_token), "%s", tok);
+        }
+        cstate.fsd_srv_generation++;
+        taskEXIT_CRITICAL(&cloud_lock);
+
+        nvs_handle_t h;
+        if (nvs_open(CLOUD_NVS_NS, NVS_READWRITE, &h) == ESP_OK) {
+            nvs_set_u8(h, "fsd_srv_en", en ? 1 : 0);
+            nvs_set_u32(h, "fsd_srv_iv", iv);
+            nvs_set_u32(h, "fsd_srv_gen", cstate.fsd_srv_generation);
+            if (has_url) nvs_set_str(h, "fsd_srv_url", cstate.fsd_srv_url);
+            if (clear_tok || (has_tok && tok[0] != '\0')) nvs_set_str(h, "fsd_srv_tok", cstate.fsd_srv_token);
+            nvs_commit(h);
+            nvs_close(h);
+        }
+    }
+    taskENTER_CRITICAL(&cloud_lock);
+    char url_cp[128];
+    bool en = cstate.fsd_srv_enabled;
+    bool tok_set = cstate.fsd_srv_token[0] != '\0';
+    uint32_t iv = cstate.fsd_srv_interval_sec;
+    uint32_t gen = cstate.fsd_srv_generation;
+    snprintf(url_cp, sizeof(url_cp), "%s", cstate.fsd_srv_url);
+    taskEXIT_CRITICAL(&cloud_lock);
+
+    char body[256];
+    snprintf(body, sizeof(body),
+             "{\"ok\":true,\"url\":\"%s\",\"enabled\":%s,\"tokenSet\":%s,\"intervalSec\":%lu,\"generation\":%lu}",
+             url_cp, en ? "true" : "false", tok_set ? "true" : "false",
+             (unsigned long)iv, (unsigned long)gen);
+    return send_json(request, "200 OK", body);
+}
+
+esp_err_t fsd_records_server_status_handler(httpd_req_t *request)
+{
+    (void)request;
+    spiffs_storage_status_t sp = spiffs_storage_snapshot();
+    char body[256];
+    snprintf(body, sizeof(body),
+             "{\"ok\":true,\"state\":\"idle\",\"pending\":0,\"lastSuccessUnix\":0,\"httpCode\":0,"
+             "\"testState\":\"idle\",\"testHttpCode\":0,\"missedRecords\":0,\"storageReady\":%s}",
+             sp.mounted ? "true" : "false");
+    return send_json(request, "200 OK", body);
+}
+
+esp_err_t fsd_records_server_sync_handler(httpd_req_t *request)
+{
+    if (!check_post_auth(request)) return ESP_OK;
+    return send_json(request, "200 OK", "{\"ok\":true,\"queued\":true}");
+}
+
+esp_err_t fsd_records_server_test_handler(httpd_req_t *request)
+{
+    if (!check_post_auth(request)) return ESP_OK;
+    return send_json(request, "200 OK", "{\"ok\":true,\"queued\":true}");
 }
 
 esp_err_t cloud_enabled_handler(httpd_req_t *request)

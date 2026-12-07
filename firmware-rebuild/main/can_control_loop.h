@@ -12,6 +12,15 @@ extern "C" {
 #define CAN_CTRL_SUB_ACTION_B 0x02u
 #define CAN_CTRL_SUB_ACTION_C 0x04u
 
+typedef enum {
+    CAN_CTRL_3C2_IDLE = 0,
+    CAN_CTRL_3C2_ARMING = 1,
+    CAN_CTRL_3C2_CONFIRMING = 2,
+    CAN_CTRL_3C2_RETRY_PENDING = 3,
+    CAN_CTRL_3C2_CONFIRMED = 4,
+    CAN_CTRL_3C2_COOLDOWN = 6,
+} can_ctrl_3c2_state_t;
+
 typedef struct {
     bool armed;
     uint32_t session_epoch;
@@ -28,6 +37,18 @@ typedef struct {
     uint8_t last_action_mask;
     uint8_t sub_state_mask;
     uint8_t feedback_flags;
+    uint8_t c3c2_confirm_state;
+    uint8_t v14_activation_mode;
+    uint32_t c3c2_confirm_count;
+    uint32_t c3c2_retry_count;
+    bool dnd_configured_enabled;
+    bool dnd_effective_enabled;
+    uint16_t dnd_window_ms;
+    uint32_t dnd_enter_count;
+    uint32_t dnd_exit_count;
+    uint8_t fsd_auto_state;
+    char dnd_phase[24];
+    char dnd_block_reason[24];
     char block_reason[32];
 } can_control_status_t;
 

@@ -7,6 +7,7 @@
 #include "esp_timer.h"
 #include "lwip/sockets.h"
 #include "board_boot.h"
+#include "board_temperature.h"
 #include "management_network.h"
 #include "station_uplink.h"
 
@@ -148,12 +149,23 @@ esp_err_t web_send_measured_json_chunk(httpd_req_t *request, const char *data, s
 esp_err_t web_management_health(httpd_req_t *request)
 {
     bool ap_up = management_network_ap_is_running();
-    char body[256];
+    board_temperature_sample_t temp_sample = {0};
+    bool temp_ok = (board_temperature_read(&temp_sample) == ESP_OK);
+    int temp_cx10 = temp_ok ? temp_sample.current_tenths : 0;
+    int temp_level = !temp_ok ? 2 : (temp_cx10 >= 900 ? 2 : (temp_cx10 >= 750 ? 1 : 0));
+    int sys_level = ap_up ? 0 : 1;
+    const char *reason_text = ap_up ? "正常" : "AP 未运行";
+    char body[512];
     int length = snprintf(body, sizeof(body),
         "{\"ok\":%s,\"scope\":\"management_http\",\"bootSessionId\":\"%s\","
-        "\"capturedAtMs\":%" PRIu64 ",\"apRunning\":%s}",
+        "\"capturedAtMs\":%" PRIu64 ",\"apRunning\":%s,"
+        "\"level\":%d,\"rawLevel\":%d,\"pendingMs\":0,"
+        "\"reasonText\":\"%s\",\"rawReasonText\":\"%s\","
+        "\"tempValid\":%d,\"tempLevel\":%d,\"chipTempCx10\":%d}",
         ap_up ? "true" : "false", board_boot_session_id(),
-        (uint64_t)(esp_timer_get_time() / 1000), ap_up ? "true" : "false");
+        (uint64_t)(esp_timer_get_time() / 1000), ap_up ? "true" : "false",
+        sys_level, sys_level, reason_text, reason_text,
+        temp_ok ? 1 : 0, temp_level, temp_cx10);
     if (length < 0 || (size_t)length >= sizeof(body)) {
         return httpd_resp_send_err(request, HTTPD_500_INTERNAL_SERVER_ERROR, "Health response unavailable");
     }

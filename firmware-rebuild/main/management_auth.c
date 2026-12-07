@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "esp_log.h"
+#include "esp_mac.h"
 #include "esp_random.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
@@ -328,5 +329,36 @@ esp_err_t management_ota_authorize_status_handler(httpd_req_t *request)
              "{\"ok\":true,\"ready\":%s,\"state\":\"%s\",\"size\":%lu,\"sha256\":\"%s\",\"token\":\"%s\"}",
              ready ? "true" : "false", ready ? "ready" : "idle",
              (unsigned long)sz, sha, tok);
+    return send_json(request, "200 OK", body);
+}
+
+esp_err_t management_auth_logout_handler(httpd_req_t *request)
+{
+    taskENTER_CRITICAL(&auth_lock);
+    session_active = false;
+    session_token[0] = '\0';
+    taskEXIT_CRITICAL(&auth_lock);
+
+    httpd_resp_set_status(request, "303 See Other");
+    httpd_resp_set_type(request, "text/plain");
+    httpd_resp_set_hdr(request, "Cache-Control", "no-store");
+    httpd_resp_set_hdr(request, "Set-Cookie", "P4SID=; Max-Age=0; Path=/; HttpOnly; SameSite=Strict");
+    httpd_resp_set_hdr(request, "Location", "/");
+    return httpd_resp_send(request, "", 0);
+}
+
+esp_err_t device_identity_handler(httpd_req_t *request)
+{
+    if (!management_request_is_local(request)) {
+        return send_json(request, "403 Forbidden", "{\"ok\":false,\"error\":\"local_only\"}");
+    }
+    uint8_t mac[8] = {0};
+    if (esp_efuse_mac_get_default(mac) != ESP_OK) {
+        return send_json(request, "503 Service Unavailable", "{\"ok\":false,\"error\":\"device_identity_unavailable\"}");
+    }
+    char body[96];
+    snprintf(body, sizeof(body),
+             "{\"ok\":true,\"deviceId\":\"%02x%02x%02x%02x%02x%02x%02x%02x\"}",
+             mac[0], mac[1], mac[2], mac[3], mac[4], mac[5], mac[6], mac[7]);
     return send_json(request, "200 OK", body);
 }

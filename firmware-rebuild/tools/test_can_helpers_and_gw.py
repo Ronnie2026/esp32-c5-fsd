@@ -38,8 +38,8 @@ def rewrite_0x3ee(data: List[int], limit_kph: int, target_kph: int) -> Optional[
         diff = max(0, limit_kph - target_kph)
         if diff > 0x21:
             diff = 0x21
-        out[3] = (((diff + 0x1E) * 2) | (data[3] & 0x01)) & 0xFF
-        out[4] = (out[4] | 0x80) & 0xFF
+        out[3] = (((diff + 0x1E) * 2) | (data[3] & 0x01) | 0x80) & 0xFF
+        # data[4] is preserved untouched per FUN_ram_480fd3d8 (0x400080 acts on data[3] and data[5])
         out[5] = ((data[5] & 0xFC) | 0x41) & 0xFF
         ratio = (diff * 100 + (target_kph - 1)) // target_kph
         if ratio > 0x3F:
@@ -62,8 +62,8 @@ def test_can_helpers() -> int:
     base_3ee = [0x00, 0x10, 0x20, 0x01, 0x40, 0x00, 0x00, 0x80]
     out_3ee = rewrite_0x3ee(base_3ee, limit_kph=80, target_kph=60)
     assert out_3ee is not None
-    assert out_3ee[3] == (((20 + 0x1E) * 2) | 0x01)
-    assert out_3ee[4] == 0xC0
+    assert out_3ee[3] == (((20 + 0x1E) * 2) | 0x01 | 0x80)
+    assert out_3ee[4] == 0x40
     assert out_3ee[5] == 0x41
     assert out_3ee[6] == 0x02
     assert out_3ee[7] == (34 | 0x80)
@@ -88,27 +88,21 @@ def test_can_helpers() -> int:
 
 
 def test_gateway_active_forwarding() -> int:
-    def forward_targets(src_bus: int, can_id: int, gw_enabled: bool, tx_allowed: bool, quiesced: bool) -> List[int]:
-        if can_gateway_slot_for(src_bus, can_id) < 0:
-            return []
-        peers = [d for d in (0, 1, 2) if d != src_bus and can_gateway_slot_for(d, can_id) >= 0]
-        if not peers or not gw_enabled or not tx_allowed or quiesced:
-            return []
-        return peers
+    # Per binary audit of FUN_ram_4807c66a callers (0x4812857a & 0x481598f6),
+    # gateway acts strictly as an RX dedup/freshness filter; blind cross-bus TX is disabled.
+    def rx_whitelisted(bus: int, can_id: int) -> bool:
+        return can_gateway_slot_for(bus, can_id) >= 0
 
-    # Blocked in listen-only or gateway disabled or quiesced
-    assert forward_targets(0, 0x679, gw_enabled=True, tx_allowed=False, quiesced=False) == []
-    assert forward_targets(0, 0x679, gw_enabled=False, tx_allowed=True, quiesced=False) == []
-    assert forward_targets(0, 0x679, gw_enabled=True, tx_allowed=True, quiesced=True) == []
+    assert rx_whitelisted(0, 0x679)
+    assert rx_whitelisted(0, 0x3EE)
+    assert not rx_whitelisted(0, 0x213)
+    assert rx_whitelisted(1, 0x213)
+    assert rx_whitelisted(2, 0x12B)
+    assert not rx_whitelisted(2, 0x3EE)
 
-    # Shared IDs forward to exact whitelisted peers
-    assert forward_targets(0, 0x679, gw_enabled=True, tx_allowed=True, quiesced=False) == [1, 2]
-    assert forward_targets(1, 0x255, gw_enabled=True, tx_allowed=True, quiesced=False) == [0, 2]
-    assert forward_targets(0, 0x39B, gw_enabled=True, tx_allowed=True, quiesced=False) == [2]
-    # Bus-exclusive ID does not leak to other buses
-    assert forward_targets(0, 0x3EE, gw_enabled=True, tx_allowed=True, quiesced=False) == []
-    assert forward_targets(1, 0x213, gw_enabled=True, tx_allowed=True, quiesced=False) == []
-    return 8
+    gw_c = (MAIN_DIR / "can_gateway.c").read_text(encoding="utf-8")
+    assert "#define GW_ENABLE_BLIND_BRIDGE_TX 0" in gw_c
+    return 7
 
 
 def test_0x273_substates_and_periodic_scheduler() -> int:
@@ -143,7 +137,7 @@ def test_v056_source_wiring() -> int:
     assert '"can_helpers.c"' in cmake
 
     gw_c = (MAIN_DIR / "can_gateway.c").read_text(encoding="utf-8")
-    for tok in ("can_gw_task", "vehicle_cabin_gateway_enabled()", "can_bus_tx_allowed()", "forwarded_tx", "forward_blocked"):
+    for tok in ("GW_ENABLE_BLIND_BRIDGE_TX 0", "can_gateway_slot_for", "can_gateway_snapshot", "forwarded_tx", "forward_blocked"):
         assert tok in gw_c, f"Missing {tok} in can_gateway.c"
 
     ctrl_c = (MAIN_DIR / "can_control_loop.c").read_text(encoding="utf-8")

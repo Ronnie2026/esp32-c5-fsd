@@ -9,7 +9,9 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
 #include "freertos/task.h"
+#include "fsd_dnd_sm.h"
 #include "tesla_can.h"
+#include "vehicle_cabin.h"
 #include "vehicle_features.h"
 #include <stdio.h>
 #include <string.h>
@@ -24,6 +26,8 @@
 #define CTRL_273_CONFIRM_US 250000LL
 #define CTRL_SCHED_HOLD_US 2000000LL
 #define CTRL_SCHED_RESEND_US 100000LL
+#define CTRL_3C2_CONFIRM_WINDOW_US 2500000LL
+#define CTRL_3C2_RETRY_WINDOW_US 600000LL
 #define CTRL_DEFAULT_INHIBIT_MS 5000u
 #define CTRL_CACHE_SLOTS 7
 
@@ -72,6 +76,18 @@ static int64_t sub_b_until_us = 0LL;
 static uint8_t sub_b_toggle = 0u;
 static int64_t sub_b_last_toggle_us = 0LL;
 static int64_t sub_c_until_us = 0LL;
+
+// 0x3C2 activation confirmation sub-machine (FUN_ram_4811d968 state 0..6)
+static uint8_t c3c2_state = CAN_CTRL_3C2_IDLE;
+static uint8_t c3c2_fail_streak = 0u;
+static uint8_t c3c2_retry_budget = 0u;
+static int64_t c3c2_confirm_until_us = 0LL;
+static int64_t c3c2_retry_window_us = 0LL;
+
+// Transcribed FSD auto-start & DND torque state machines (FUN_ram_48113b22 / 4807cbd2 / 4805a48c)
+static fsd_dnd_sm_ctx_t dnd_sm_ctx;
+static fsd_auto_start_ctx_t fsd_auto_ctx;
+static fsd_dnd_0x3c2_plan_t dnd_0x3c2_plan;
 
 static sched_cache_slot_t sched_cache[CTRL_CACHE_SLOTS];
 
@@ -152,8 +168,11 @@ static uint8_t evaluate_0x273_substates(int64_t now_us, const tesla_can_state_t 
         return 0u;
     }
 
-    // Action A (FUN_ram_480c7882): active on 0x273 edge/level with 500ms hold when enabled
-    if (fresh_273 && (edge_rise || s->bit_273 != 0u) && flags->fsd_auto_start) {
+    // Action A (FUN_ram_480c7882): active on 0x273 edge/level with 500ms hold when FSD & auto-start enabled
+    if (!flags->fsd_activation_enabled) {
+        sub_a_until_us = 0LL;
+        sub_c_until_us = 0LL;
+    } else if (fresh_273 && (edge_rise || s->bit_273 != 0u) && flags->fsd_auto_start) {
         sub_a_until_us = now_us + CTRL_273_HOLD_A_US;
     }
 
@@ -172,8 +191,10 @@ static uint8_t evaluate_0x273_substates(int64_t now_us, const tesla_can_state_t 
         }
     }
 
-    // Action C (FUN_ram_4811667c): Drive (gear==4) + valid 0x3A1 + 250ms confirmation hold
-    if (fresh_273 && s->gear == 4u && s->id_3a1_csum_ok && flags->rear_fog_enabled) {
+    // Action C (FUN_ram_4811667c): Drive (gear==4) + valid 0x3A1 + 250ms confirmation hold.
+    // Note: Do not bind rear_fog_enabled here (no binary evidence linking rear fog to 0x102/0x3A1 bit2).
+    if (flags->fsd_activation_enabled && fresh_273 && s->gear == 4u && s->id_3a1_csum_ok &&
+        flags->fsd_auto_start && flags->assist_mode >= 2u) {
         sub_c_until_us = now_us + CTRL_273_CONFIRM_US;
     }
 
@@ -188,15 +209,18 @@ static uint8_t compute_action_mask(const vehicle_feature_flags_t *flags, const t
                                      uint8_t sub_mask)
 {
     uint8_t mask = 0u;
-    if (flags->fsd_auto_start || flags->assist_mode != 0u || s->das_hos != 0u ||
-        (sub_mask & (CAN_CTRL_SUB_ACTION_A | CAN_CTRL_SUB_ACTION_C)) != 0u) {
+    if (flags->fsd_activation_enabled &&
+        (flags->fsd_auto_start || flags->assist_mode != 0u || s->das_hos != 0u ||
+         (sub_mask & (CAN_CTRL_SUB_ACTION_A | CAN_CTRL_SUB_ACTION_C)) != 0u)) {
         mask |= CAN_TX_ACTION_PRIMARY;
     }
-    if (flags->speed_target_enabled || flags->assist_mode >= 2u ||
+    if (flags->speed_target_enabled || (flags->fsd_activation_enabled && (flags->assist_mode >= 2u || flags->v14_activation_mode != 0u)) ||
         (sub_mask & CAN_CTRL_SUB_ACTION_B) != 0u) {
         mask |= CAN_TX_ACTION_SECONDARY;
     }
-    if (flags->rear_fog_enabled || (sub_mask & CAN_CTRL_SUB_ACTION_C) != 0u) {
+    // Tertiary bit (0x04) rewrites 0x102 & 0x3A1 byte3 bit7; only enable from verified 0x273 Action C state,
+    // never from unrelated rear-fog lighting flags.
+    if (flags->fsd_activation_enabled && (sub_mask & CAN_CTRL_SUB_ACTION_C) != 0u) {
         mask |= CAN_TX_ACTION_TERTIARY;
     }
     return mask;
@@ -225,6 +249,79 @@ static void update_feedback_flags(const can_tx_frame_t *f)
     if (add_flags != 0u) {
         taskENTER_CRITICAL(&ctrl_lock);
         ctrl_status.feedback_flags |= add_flags;
+        taskEXIT_CRITICAL(&ctrl_lock);
+    }
+}
+
+static void advance_0x3c2_confirm_sm(const can_tx_frame_t *f, int64_t now_us,
+                                     const vehicle_feature_flags_t *flags, bool armed)
+{
+    if (!flags->fsd_activation_enabled || !armed) {
+        if (c3c2_state != CAN_CTRL_3C2_IDLE) {
+            c3c2_state = CAN_CTRL_3C2_IDLE;
+            c3c2_fail_streak = 0u;
+            c3c2_retry_budget = 0u;
+            c3c2_confirm_until_us = 0LL;
+        }
+        goto sync_status;
+    }
+
+    if (c3c2_state == CAN_CTRL_3C2_IDLE && (flags->fsd_auto_start || flags->v14_activation_mode != 0u)) {
+        c3c2_state = CAN_CTRL_3C2_ARMING;
+    }
+
+    if (c3c2_state == CAN_CTRL_3C2_CONFIRMING && c3c2_confirm_until_us > 0LL && now_us > c3c2_confirm_until_us) {
+        c3c2_state = CAN_CTRL_3C2_COOLDOWN;
+        c3c2_confirm_until_us = 0LL;
+    }
+
+    if (f != NULL && f->bus == 1u && f->id == 0x3C2u && f->dlc == 8u && (f->data[0] & 0x03u) == 0u) {
+        if ((f->data[0] & 0x08u) != 0u) {
+            if (c3c2_state != CAN_CTRL_3C2_CONFIRMED) {
+                taskENTER_CRITICAL(&ctrl_lock);
+                ctrl_status.c3c2_confirm_count++;
+                taskEXIT_CRITICAL(&ctrl_lock);
+            }
+            c3c2_state = CAN_CTRL_3C2_CONFIRMED;
+            c3c2_fail_streak = 0u;
+        } else if (c3c2_state == CAN_CTRL_3C2_ARMING) {
+            c3c2_state = CAN_CTRL_3C2_CONFIRMING;
+            c3c2_confirm_until_us = now_us + CTRL_3C2_CONFIRM_WINDOW_US;
+        } else if (c3c2_state == CAN_CTRL_3C2_RETRY_PENDING) {
+            c3c2_state = CAN_CTRL_3C2_IDLE;
+            c3c2_fail_streak = 0u;
+            c3c2_retry_budget = 0u;
+            c3c2_confirm_until_us = 0LL;
+        }
+    }
+
+sync_status:
+    taskENTER_CRITICAL(&ctrl_lock);
+    ctrl_status.c3c2_confirm_state = c3c2_state;
+    ctrl_status.v14_activation_mode = flags->v14_activation_mode;
+    taskEXIT_CRITICAL(&ctrl_lock);
+}
+
+static void note_0x3c2_tx_failure(int64_t now_us)
+{
+    c3c2_fail_streak++;
+    if (c3c2_fail_streak <= 3u) {
+        return;
+    }
+    if (c3c2_retry_budget < 3u && c3c2_retry_window_us != 0LL &&
+        (now_us - c3c2_retry_window_us) <= CTRL_3C2_RETRY_WINDOW_US) {
+        c3c2_retry_budget++;
+        c3c2_fail_streak = 0u;
+        c3c2_state = CAN_CTRL_3C2_RETRY_PENDING;
+        taskENTER_CRITICAL(&ctrl_lock);
+        ctrl_status.c3c2_retry_count++;
+        ctrl_status.c3c2_confirm_state = c3c2_state;
+        taskEXIT_CRITICAL(&ctrl_lock);
+    } else {
+        c3c2_state = CAN_CTRL_3C2_COOLDOWN;
+        c3c2_fail_streak = 0u;
+        taskENTER_CRITICAL(&ctrl_lock);
+        ctrl_status.c3c2_confirm_state = c3c2_state;
         taskEXIT_CRITICAL(&ctrl_lock);
     }
 }
@@ -325,6 +422,13 @@ static void submit_rewritten_if_allowed(const can_tx_frame_t *in_frame, uint8_t 
     }
     taskEXIT_CRITICAL(&ctrl_lock);
 
+    if (tx_err != ESP_OK && in_frame->id == 0x3C2u) {
+        if (c3c2_retry_window_us == 0LL) {
+            c3c2_retry_window_us = now_us;
+        }
+        note_0x3c2_tx_failure(now_us);
+    }
+
     if (tx_err == ESP_OK && slot_idx >= 0 && slot_idx < CTRL_CACHE_SLOTS) {
         sched_cache[slot_idx].last_tx_us = now_us;
         // Advance 0x3A1 rolling counter in cached seed so periodic resends keep monotonic counter
@@ -359,6 +463,92 @@ static void run_periodic_scheduler(int64_t now_us, uint8_t mask, bool armed, con
     }
 }
 
+static void update_fsd_dnd_state_machines(int64_t now_us, const tesla_can_state_t *snap,
+                                          const vehicle_feature_flags_t *flags,
+                                          const can_tx_frame_t *rx_frame, bool armed)
+{
+    vehicle_fsd_dnd_cfg_t cfg = {0};
+    vehicle_cabin_get_fsd_dnd_cfg(&cfg);
+    uint32_t now_ms = (uint32_t)(now_us / 1000LL);
+    bool das_fresh = (snap->id_399_count > 0u) && ((now_us - snap->last_frame_us) <= CTRL_DAS_STALE_US);
+    bool das_ok = snap->id_399_csum_ok && das_fresh;
+
+    can_helpers_state_t hsnap = can_helpers_snapshot();
+    int32_t s257 = hsnap.val_257_scaled;
+    uint32_t abs_s257 = (s257 < 0) ? (uint32_t)(-s257) : (uint32_t)s257;
+    uint16_t kph_257 = hsnap.val_257_valid ? (uint16_t)(abs_s257 / 100u) : 0u;
+
+    fsd_auto_start_input_t a_in = {
+        .fsd_activation_enabled = flags->fsd_activation_enabled,
+        .fsd_auto_start_enabled = flags->fsd_auto_start,
+        .fsd_park_start_enabled = cfg.fsd_park_start_enabled,
+        .first_p2d_only = cfg.fsd_auto_start_first_p2d,
+        .gear_valid = snap->gear_valid,
+        .gear = snap->gear,
+        .das_valid = das_ok,
+        .das_ap_state = snap->das_ap_state,
+        .required_confirm_frames = cfg.fsd_auto_start_confirm_frames,
+        .r2d_speed_limit_kph = cfg.fsd_auto_start_r2d_speed_kph,
+        .vehicle_speed_kph = kph_257,
+        .now_ms = now_ms,
+    };
+    fsd_auto_start_state_t auto_st = fsd_auto_start_sm_step(&fsd_auto_ctx, &a_in);
+
+    fsd_dnd_sm_input_t d_in = {
+        .now_ms = now_ms,
+        .das_active = das_ok && (snap->das_ap_state >= 1u),
+        .steer_present = (snap->das_hos != 0u),
+        .dir_ready = snap->gear_valid && (snap->gear == 4u),
+        .can_ok = das_ok && can_bus_tx_allowed() && !can_bus_is_quiesced(),
+        .tx_confirmed = armed,
+        .mode_enabled = cfg.dnd_enabled && flags->fsd_activation_enabled,
+        .dir_choice = 0u,
+        .period_min_ms = cfg.dnd_period_min_ms,
+        .period_max_ms = cfg.dnd_period_max_ms,
+        .rand_seed = now_ms ^ snap->id_399_count,
+    };
+    fsd_dnd_sm_output_t d_out = fsd_dnd_calc_step(&dnd_sm_ctx, &d_in);
+    bool is_3c2 = (rx_frame != NULL && rx_frame->bus == 1u && rx_frame->id == 0x3C2u && rx_frame->dlc == 8u);
+    bool tx_gate = armed && can_bus_tx_allowed() && !can_bus_is_quiesced();
+    fsd_dnd_evaluate_0x3c2(&dnd_0x3c2_plan, &d_out,
+                           is_3c2 ? rx_frame->data : NULL, is_3c2,
+                           tx_gate);
+
+    if (dnd_0x3c2_plan.tx_pending && is_3c2 && tx_gate && dnd_0x3c2_plan.action == 2u) {
+        uint8_t dnd_tx_data[8];
+        memcpy(dnd_tx_data, rx_frame->data, 8u);
+        dnd_tx_data[0] = (uint8_t)(rx_frame->data[0] & dnd_0x3c2_plan.byte0_mask);
+        dnd_tx_data[1] = dnd_0x3c2_plan.byte1_val;
+        dnd_tx_data[2] = dnd_0x3c2_plan.byte3_val;
+        dnd_tx_data[3] = dnd_0x3c2_plan.byte2_val;
+        if (memcmp(dnd_tx_data, rx_frame->data, 8u) != 0) {
+            esp_err_t dnd_err = can_bus_transmit(1u, 0x3C2u, false, dnd_tx_data, 8u, 5);
+            taskENTER_CRITICAL(&ctrl_lock);
+            if (dnd_err == ESP_OK) {
+                ctrl_status.tx_submitted_count++;
+                ctrl_status.last_tx_id = 0x3C2u;
+            } else {
+                ctrl_status.tx_failed_count++;
+            }
+            taskEXIT_CRITICAL(&ctrl_lock);
+        }
+    }
+
+    const char *phase_s = fsd_dnd_phase_name(&dnd_sm_ctx, &d_out, can_bus_tx_allowed());
+    const char *reason_s = fsd_dnd_reason_name(d_out.reason_code);
+
+    taskENTER_CRITICAL(&ctrl_lock);
+    ctrl_status.dnd_configured_enabled = cfg.dnd_enabled;
+    ctrl_status.dnd_effective_enabled = d_in.mode_enabled && armed && dnd_sm_ctx.active;
+    ctrl_status.dnd_window_ms = d_out.window_ms;
+    ctrl_status.dnd_enter_count = dnd_sm_ctx.enter_count;
+    ctrl_status.dnd_exit_count = dnd_sm_ctx.exit_count;
+    ctrl_status.fsd_auto_state = (uint8_t)auto_st;
+    snprintf(ctrl_status.dnd_phase, sizeof(ctrl_status.dnd_phase), "%s", phase_s);
+    snprintf(ctrl_status.dnd_block_reason, sizeof(ctrl_status.dnd_block_reason), "%s", reason_s);
+    taskEXIT_CRITICAL(&ctrl_lock);
+}
+
 static void can_ctrl_task(void *arg)
 {
     (void)arg;
@@ -374,6 +564,8 @@ static void can_ctrl_task(void *arg)
         bool armed = sync_precheck_state(now_us, &snap, sub_mask, &reason);
 
         if (!got_item) {
+            advance_0x3c2_confirm_sm(NULL, now_us, &flags, armed);
+            update_fsd_dnd_state_machines(now_us, &snap, &flags, NULL, armed);
             run_periodic_scheduler(now_us, mask, armed, reason);
             continue;
         }
@@ -401,6 +593,8 @@ static void can_ctrl_task(void *arg)
         }
 
         update_feedback_flags(&item.frame);
+        advance_0x3c2_confirm_sm(&item.frame, now_us, &flags, armed);
+        update_fsd_dnd_state_machines(now_us, &snap, &flags, &item.frame, armed);
         int slot_idx = cache_slot_for(item.frame.bus, item.frame.id);
         if (slot_idx < 0) {
             run_periodic_scheduler(now_us, mask, armed, reason);
@@ -433,6 +627,9 @@ void can_control_loop_init(void)
         return;
     }
     can_helpers_init();
+    fsd_dnd_sm_init(&dnd_sm_ctx);
+    fsd_auto_start_sm_init(&fsd_auto_ctx);
+    memset(&dnd_0x3c2_plan, 0, sizeof(dnd_0x3c2_plan));
     memset(sched_cache, 0, sizeof(sched_cache));
     ctrl_queue = xQueueCreateStatic(CTRL_QUEUE_DEPTH, sizeof(ctrl_rx_item_t),
                                     ctrl_queue_storage, &ctrl_queue_buf);

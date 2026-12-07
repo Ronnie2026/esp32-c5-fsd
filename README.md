@@ -109,15 +109,15 @@ idf.py build
 | `management_*`, `wifi_*`, `board_*`, `system_status.c`, `firmware_*` | 已按反编译结果重写 C 逻辑 | **尚未在真实 P4+C5 板卡联调验证**（如 SDIO 链路、OTA 回退、RTC 故障留存、C5/Madrid 联调） |
 | `can_bus.c` | 3 路 TWAI + 3 套引脚表 + 自动探测 + 代际计数 + **运行时 NVS 持久化发帧开关 `GET/POST /api/can/tx-switch`** | 默认关闭（`listen-only` 只读，可随时一键开启 `normal`）；总线故障恢复与实车长时间压力尚待实机验证 |
 | `can_recorder.c` | PSRAM CAN 帧缓冲与 CSV 导出 | 依赖实车/模拟器输入验证 |
-| `tesla_can.c` / `can_tx_encoder.c` / `can_helpers.c` / `can_control_loop.c` | `v0.51.0`–`v0.56.0` 已按 Ghidra 1:1 对齐 RX 解码（`0x118`/`0x31A`/`0x273`/`0x3F5`/`0x399`/`0x3A1`/`0x389`/`0x2BA`/`0x293`/`0x286`）、**`FUN_ram_48074f78` TX 重写器**、**`0x3EE`/`0x3E8`/`0x257`/`0x255`/`0x12B`/`0x346` 辅助器**、**`FUN_ram_4811d176` 安全预检**、**`0x273` 三路子状态机**与 **`100ms` 周期调度**（115 项离线仿真全过） | CAN 核心软件模块与离线测试已全部闭合；待真机/台架实测 CAN 时序与实车录包 |
-| `can_gateway.c` | `v0.53.0`–`v0.56.0`：对照 `FUN_ram_4807c66a` 实现 24 槽去重保鲜过滤与 **跨总线主动镜像转发队列**（受 `gateway_enabled && can_bus_tx_allowed() && !quiesced` 门控），`/gateway/status` 暴露 `forwardedTx` / `forwardBlocked` / `staleDropped` / `dupDropped` | 实机三路总线硬件透传延迟待实测 |
+| `tesla_can.c` / `can_tx_encoder.c` / `can_helpers.c` / `can_control_loop.c` | `v0.59.0` 已按 RV32 反汇编审计修复 `0x3EE` 字节位错（`data[3] |= 0x80`，保持 `data[4]` 不变）、移除 `rear_fog_enabled -> CAN_TX_ACTION_TERTIARY` 误映射，并经主机 `cc` 直接编译真实 C 代码通过 32 项位级/逻辑断言 | `0x273` 三路子状态机及 `action_mask` 业务位仍需真机/台架实车录包对拍确认 |
+| `can_gateway.c` | `v0.59.0`：经 `p4-import.elf` 调用方反汇编证实 `FUN_ram_4807c66a` 为 RX 去重/保鲜过滤器；已默认关闭跨总线盲广播 TX（`GW_ENABLE_BLIND_BRIDGE_TX 0`），保留 24 槽过滤统计 | 实机三路总线 RX 过滤负载待实测 |
 | `can_experiment.c` | 预设管理 + 监听/验证 + **`confirmedGeneration` 代际强校验** + 随 `/api/can/tx-switch` 运行时切换放行/禁止 + **`v0.54.0` 全写接口 `401` 鉴权拦截** | 主动发帧周期循环调优仍待实机/实车联调 |
 | `management_auth.c` / `management_cloud.c` / `spiffs_storage.c` | `v0.50.0`–`v0.57.0` 实现 `/auth/*`、`/ota/authorize*`、`/management/status`、`/fsd_records/*`（**SPIFFS `B40NET/recordV1` + CRC32 落盘**）、`/cloud/config`、`/cloud/settings/conflict` 与 **`esp_http_client` HTTPS 上行** | 云端业务依赖远端服务端点配置与真实 Wi-Fi 上行实测 |
-| `vehicle_protocol.c` / `vehicle_features.c` / `vehicle_cabin.c` / `audio_prompt.c` / `ble_obstacle.c` | 配置持久化 + 全写接口 `401` 鉴权 + 车控闭环遥测 + **`esp_driver_i2s` 语音提示引擎（GPIO 默认 `-1`）** + **BLE 避障告警状态机** | I2S 引脚配置与实车 BLE 外设联动待真实板卡实测 |
+| `vehicle_protocol.c` / `vehicle_features.c` / `vehicle_cabin.c` / `audio_prompt.c` / `ble_obstacle.c` | `v0.59.0` 已将 `/api/vehicle-protocol/config`、`/ambient_config`、`/api/seat/scenes`、`/config/uss_radar`、`/driver_profiles` 与 `/health` JSON 对齐 `dashboard.html` 前端强校验规则，并新增 `board_error_log.c` 错误日志轮转导出 | I2S 引脚配置与实车 BLE 外设联动待真实板卡实测 |
 
 ### 3.4 反编译工作覆盖进度与缺口（`analysis-P2.3.0.3/`）
 目前仓库已留存的反编译记录：
-- 已反编译留档：版本接口、`/wifi/status`、ESP-Hosted SDIO GPIO 配置、`/management/status`、64 条路由清单元数据、**`can-and-auth-decompile.txt`**（CAN 主引擎 `FUN_ram_4815910c` 等 30 个函数）、第 2 批 **`handlers-batch2-decompile.txt`**（`/auth/*`、`/ota/authorize`、`/coredump.bin`、`/autopark/*`、`/torque_nag/status` 等 10 个核心业务回调，2,787 行），以及第 3 批 **`can-tx-core-decompile.txt`**（`can_tx_rewriter` `0x48074f78`、`can_tx_scheduler` `0x4807d7d4`、`can_gateway_filter` `0x4807c66a`、`0x273` 控制动作与 TX 前置校验等 10 个核心函数，2,240 行）。
+- 已反编译留档：版本接口、`/wifi/status`、ESP-Hosted SDIO GPIO 配置、`/management/status`、64 条路由清单元数据、**`can-and-auth-decompile.txt`**（CAN 主引擎 `FUN_ram_4815910c` 等 30 个函数）、第 2 批 **`handlers-batch2-decompile.txt`**（`/auth/*`、`/ota/authorize`、`/coredump.bin`、`/autopark/*`、`/torque_nag/status` 等 10 个核心业务回调，2,787 行）、第 3 批 **`can-tx-core-decompile.txt`**（`can_tx_rewriter` `0x48074f78`、`can_tx_scheduler` `0x4807d7d4`、`can_gateway_filter` `0x4807c66a`、`0x273` 控制动作与 TX 前置校验等 10 个核心函数，2,240 行），以及 **`rv32-parity-audit.md`**（`FUN_ram_480fd016`、`FUN_ram_4807c66a`/`48074f78` 调用链与 OTA ECDSA P-256 公钥 `0x482973e4` 二进制级审计）。
 - **待上板硬件验收清单（软件核心与外围模块均已就绪）**：
   1. **板卡与台架验证（待硬件到手实施）**：上电串口确认 P4↔C5 SDIO、`listen-only` 实车录包回放校验、桌面 USB-CAN 台架对比原版发出帧；
   2. **外围实机验证**：SPIFFS `/spiffs` 实际挂载读写、配置 I2S GPIO（`CONFIG_P4_I2S_*`）后的语音播报、真实云端 HTTPS 端点与公钥验签联动、ESP32-C5 协处理器实机 OTA（仓库不含独立 C5 镜像）。

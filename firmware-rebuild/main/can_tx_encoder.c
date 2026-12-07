@@ -101,3 +101,47 @@ esp_err_t can_tx_submit_rewritten(const can_tx_frame_t *in, uint8_t action_mask,
     }
     return can_bus_transmit(out.bus, out.id, false, out.data, out.dlc, timeout_ms);
 }
+
+static uint8_t sum_seed_7bytes(uint8_t seed, const uint8_t *d)
+{
+    uint8_t sum = seed;
+    for (uint8_t i = 0; i < 7u; ++i) {
+        sum = (uint8_t)(sum + d[i]);
+    }
+    return sum;
+}
+
+bool can_tx_rewrite_0x293_autopark(const can_tx_frame_t *in, can_tx_frame_t *out)
+{
+    if (in == NULL || out == NULL || in->bus != 0u || in->id != 0x293u || in->dlc != 8u) {
+        return false;
+    }
+    if (in->data[7] != sum_seed_7bytes(0x95u, in->data)) {
+        return false;
+    }
+    *out = *in;
+    out->data[3] = (uint8_t)((in->data[3] & 0xFCu) | 0x01u);
+    out->data[6] = (uint8_t)(((uint8_t)(in->data[6] + 0x10u) & 0xF0u) | (in->data[6] & 0x0Fu));
+    out->data[7] = sum_seed_7bytes(0x95u, out->data);
+    return memcmp(out->data, in->data, 8u) != 0;
+}
+
+bool can_tx_rewrite_0x30a_seatbelt(const can_tx_frame_t *in, can_tx_frame_t *out)
+{
+    if (in == NULL || out == NULL || in->bus != 2u || in->id != 0x30Au || in->dlc != 8u) {
+        return false;
+    }
+    if (in->data[7] != sum_seed_7bytes(0x0Du, in->data)) {
+        return false;
+    }
+    uint8_t occ = (uint8_t)(in->data[0] & 0x07u);
+    uint8_t buckle = (uint8_t)((in->data[0] >> 3) & 0x03u);
+    if (occ == 1u && buckle == 1u) {
+        return false;
+    }
+    *out = *in;
+    out->data[0] = (uint8_t)((in->data[0] & 0xE0u) | 0x09u);
+    out->data[6] = (uint8_t)(((uint8_t)(in->data[6] + 0x10u) & 0xF0u) | (in->data[6] & 0x0Fu));
+    out->data[7] = sum_seed_7bytes(0x0Du, out->data);
+    return memcmp(out->data, in->data, 8u) != 0;
+}

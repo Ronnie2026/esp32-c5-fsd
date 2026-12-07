@@ -117,8 +117,9 @@ bool can_helper_3ee_process(uint8_t bus, uint32_t id, uint8_t dlc, const uint8_t
             if (diff > 0x21u) {
                 diff = 0x21u;
             }
-            tx_out->data[3] = (uint8_t)((((uint8_t)diff + 0x1Eu) * 2u) | (data[3] & 0x01u));
-            tx_out->data[4] = (uint8_t)(tx_out->data[4] | 0x80u);
+            // Per FUN_ram_480fd3d8 (uStack_f0 |= 0x00400080, little-endian data[3..6]):
+            // bit7 of data[3] (0x80) and bit6 of data[5] (0x40) are set; data[4] is preserved untouched.
+            tx_out->data[3] = (uint8_t)((((uint8_t)diff + 0x1Eu) * 2u) | (data[3] & 0x01u) | 0x80u);
             tx_out->data[5] = (uint8_t)((data[5] & 0xFCu) | 0x01u | 0x40u);
             uint16_t ratio = (uint16_t)((diff * 100u + (target_kph - 1u)) / target_kph);
             if (ratio > 0x3Fu) {

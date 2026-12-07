@@ -828,3 +828,8 @@ esp_err_t can_tx_switch_handler(httpd_req_t *request)
              quiesced ? "true" : "false");
     return send_json(request, "200 OK", body);
 }
+
+esp_err_t can_country7ff_handler(httpd_req_t *request)
+{
+    return send_json(request, "404 Not Found", "{\"ok\":false,\"error\":\"not_found\"}");
+}

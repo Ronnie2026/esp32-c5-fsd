@@ -1,0 +1,224 @@
+
+============================================================
+FUNC [device_identity_480d30f4] FUN_ram_480d30f4 @ ram:480d30f4
+============================================================
+
+/* WARNING: Globals starting with '_' overlap smaller symbols at the same address */
+
+void FUN_ram_480d30f4(void)
+
+{
+  char cVar1;
+  int iVar2;
+  undefined4 uVar3;
+  char *pcVar4;
+  int iVar5;
+  undefined1 auStack_ac [16];
+  undefined1 auStack_9c [16];
+  int iStack_8c;
+  uint uStack_88;
+  uint uStack_84;
+  int iStack_80;
+  undefined4 uStack_7c;
+  undefined4 uStack_78;
+  undefined4 uStack_74;
+  uint uStack_70;
+  undefined4 uStack_6c;
+  undefined4 uStack_68;
+  undefined2 uStack_64;
+  undefined1 auStack_60 [80];
+  
+  iVar2 = FUN_ram_480d2a58();
+  if (iVar2 != 0) {
+    FUN_ram_480ae9d0(0x193,"local_only");
+    return;
+  }
+  iVar2 = FUN_ram_4803dc38();
+  if ((iVar2 != 0) && (iVar2 = (*(code *)&SUB_ram_4fc00288)(&DAT_ram_4ff5f9dc), iVar2 == 0x10)) {
+    pcVar4 = &DAT_ram_4ff5f9dc;
+    while( true ) {
+      cVar1 = *pcVar4;
+      pcVar4 = pcVar4 + 1;
+      if ((9 < (byte)(cVar1 - 0x30U)) && (5 < (byte)(cVar1 + 0x9fU))) break;
+      if (pcVar4 == &DAT_ram_4ff5f9ec) {
+        iStack_8c = (*(code *)&SUB_ram_4fc00268)(auStack_60,0,0x50);
+        auStack_60[0] = 0x7b;
+        uStack_88 = 0x50;
+        uStack_78 = 0;
+        uStack_74 = 0;
+        uStack_6c = 0;
+        uStack_68 = 0;
+        uStack_64 = 1;
+        uStack_84 = 1;
+        uStack_7c = 1;
+        uStack_70 = 1;
+        iStack_80 = 1;
+        FUN_ram_480ae3e0(&iStack_8c,&DAT_ram_48225474,1);
+        uVar3 = (*(code *)&SUB_ram_4fc00288)(&DAT_ram_4ff5f9dc);
+        FUN_ram_480ae7ba(&iStack_8c,"deviceId",&DAT_ram_4ff5f9dc,uVar3);
+        iVar2 = iStack_8c;
+        if (((((char)uStack_64 == '\0') || (iStack_80 != 1)) || ((uStack_70 & 0xff) == 0)) ||
+           ((uStack_88 < uStack_84 || (uStack_88 - uStack_84 < 2)))) {
+          FUN_ram_480ae9d0(500,"response_serialize");
+          return;
+        }
+        iVar5 = uStack_84 + 1;
+        *(undefined1 *)(uStack_84 + iStack_8c) = 0x7d;
+        *(undefined1 *)(iStack_8c + iVar5) = 0;
+        FUN_ram_4802cf92(auStack_ac,"Cache-Control");
+        FUN_ram_4802cf92(auStack_9c,"no-store");
+        FUN_ram_480848e0(_DAT_ram_4ff60ad4,_DAT_ram_4ff60ae0,auStack_ac,auStack_9c);
+        FUN_ram_4802cc88(auStack_9c);
+        FUN_ram_4802cc88(auStack_ac);
+        FUN_ram_480847d0(&DAT_ram_4ff60a90,200,"application/json",iVar2,iVar5);
+        return;
+      }
+    }
+  }
+  FUN_ram_480ae9d0(0x1f7,"device_identity_unavailable");
+  return;
+}
+
+
+
+============================================================
+FUNC [auth_logout_480accbe] FUN_ram_480accbe @ ram:480accbe
+============================================================
+
+/* WARNING: Globals starting with '_' overlap smaller symbols at the same address */
+
+void FUN_ram_480accbe(void)
+
+{
+  char cVar1;
+  int *piVar2;
+  byte *pbVar3;
+  undefined4 uVar4;
+  int iVar5;
+  uint uVar6;
+  byte *pbVar7;
+  uint uVar8;
+  int iVar9;
+  int iVar10;
+  int iVar11;
+  int *piVar12;
+  undefined4 uStack_68;
+  undefined1 *puStack_64;
+  int iStack_60;
+  int iStack_5c;
+  int aiStack_58 [4];
+  int iStack_48;
+  undefined1 *puStack_44;
+  
+  iVar11 = *(int *)(_DAT_ram_4ff60ae0 + _DAT_ram_4ff60ad4 * 0x1d40 + 0x42c);
+  piVar12 = (int *)(_DAT_ram_4ff60ae0 + _DAT_ram_4ff60ad4 * 0x1d40 + 0x2c);
+  if (iVar11 == 0) {
+    iStack_5c = 0;
+    iStack_60 = 0;
+  }
+  else {
+    iVar10 = 0;
+    piVar2 = piVar12;
+    do {
+      if (*piVar2 == 6) {
+        pbVar3 = (byte *)piVar2[1];
+        pbVar7 = (byte *)0x4822ccd8;
+        uVar8 = 0x43;
+        while( true ) {
+          uVar6 = (uint)*pbVar3;
+          pbVar7 = pbVar7 + 1;
+          if ((uVar6 - 0x41 & 0xff) < 0x1a) {
+            uVar6 = uVar6 + 0x20;
+          }
+          if ((uVar8 - 0x41 & 0xff) < 0x1a) {
+            uVar8 = uVar8 + 0x20;
+          }
+          if (uVar8 != uVar6) break;
+          pbVar3 = pbVar3 + 1;
+          if (pbVar7 == (byte *)0x4822ccde) {
+            iStack_60 = piVar12[iVar10 * 4 + 2];
+            iStack_5c = piVar12[iVar10 * 4 + 3];
+            goto LAB_ram_480acd58;
+          }
+          uVar8 = (uint)*pbVar7;
+        }
+      }
+      iVar10 = iVar10 + 1;
+      piVar2 = piVar2 + 4;
+    } while (iVar10 != iVar11);
+    iStack_5c = 0;
+    iStack_60 = 0;
+  }
+LAB_ram_480acd58:
+  uVar4 = FUN_ram_480276a0();
+  FUN_ram_4803662c(&iStack_48);
+  iVar11 = FUN_ram_480ac9ea(0x4ff60838,iStack_60,iStack_5c,uVar4,&iStack_48);
+  if (iVar11 == 2) {
+    FUN_ram_4802cf92(aiStack_58,"Cache-Control");
+    FUN_ram_4802cf92(&iStack_48,"no-store");
+    FUN_ram_480848e0(_DAT_ram_4ff60ad4,_DAT_ram_4ff60ae0,aiStack_58,&iStack_48);
+    FUN_ram_4802cc88(&iStack_48);
+    FUN_ram_4802cc88(aiStack_58);
+    FUN_ram_480847d0(&DAT_ram_4ff60a90,500,"text/plain",&DAT_ram_4822cce0,0x18);
+    return;
+  }
+  FUN_ram_4802cf92(aiStack_58,"Cache-Control");
+  FUN_ram_4802cf92(&iStack_48,"no-store");
+  FUN_ram_480848e0(_DAT_ram_4ff60ad4,_DAT_ram_4ff60ae0,aiStack_58,&iStack_48);
+  FUN_ram_4802cc88(&iStack_48);
+  FUN_ram_4802cc88(aiStack_58);
+  FUN_ram_4802cf92(aiStack_58,"Set-Cookie");
+  FUN_ram_4802cf92(&iStack_48,"P4SID=; Max-Age=0; Path=/; HttpOnly; SameSite=Strict");
+  FUN_ram_480848e0(_DAT_ram_4ff60ad4,_DAT_ram_4ff60ae0,aiStack_58,&iStack_48);
+  FUN_ram_4802cc88(&iStack_48);
+  FUN_ram_4802cc88(aiStack_58);
+  FUN_ram_4802cf92(aiStack_58,"Location");
+  FUN_ram_4802cf92(&iStack_48,&DAT_ram_48215470);
+  FUN_ram_480848e0(_DAT_ram_4ff60ad4,_DAT_ram_4ff60ae0,aiStack_58,&iStack_48);
+  FUN_ram_4802cc88(&iStack_48);
+  FUN_ram_4802cc88(aiStack_58);
+  iVar10 = _DAT_ram_4ff60ae0;
+  iVar11 = _DAT_ram_4ff60ad4;
+  aiStack_58[0] = 0;
+  uStack_68 = 0x12f;
+  puStack_64 = &DAT_ram_482429ac;
+  cVar1 = *(char *)(_DAT_ram_4ff60ad4 * 0x1d40 + _DAT_ram_4ff60ae0 + 0x44c);
+  if ((cVar1 != '\0') && (cVar1 != '\x06')) {
+    iVar5 = 1;
+    if ((_DAT_ram_4ff60abc != (code *)0x0) && (DAT_ram_4ff60ac0 == '\0')) {
+      DAT_ram_4ff60ac0 = 1;
+      (*_DAT_ram_4ff60abc)(&uStack_68,&puStack_64,aiStack_58);
+      DAT_ram_4ff60ac0 = '\0';
+      iVar5 = aiStack_58[0];
+      if (aiStack_58[0] == 0) {
+        iVar5 = 1;
+      }
+    }
+    iVar5 = FUN_ram_4ff206d8(iVar5,0x404);
+    iVar9 = iVar10 + iVar11 * 0x1d40;
+    *(int *)(iVar9 + 0x1cdc) = iVar5;
+    if (iVar5 == 0) {
+      if (*(char *)(iVar9 + 0x44c) != '\0') {
+        FUN_ram_48083fd0(iVar10 + iVar11 * 0x1d40 + 0x1c,7);
+      }
+    }
+    else {
+      if (aiStack_58[0] != 0) {
+        FUN_ram_4ff48810(iVar5,puStack_64,aiStack_58[0]);
+        iVar5 = *(int *)(iVar9 + 0x1cdc);
+      }
+      iStack_48 = _DAT_ram_4ff60ae0 + _DAT_ram_4ff60ad4 * 0x1d40;
+      if ((*(char *)(iStack_48 + 0x44c) != '\0') && (*(char *)(iStack_48 + 0x44c) != '\x06')) {
+        *(int *)(iStack_48 + 0x1ce0) = iVar5;
+        *(int *)(iStack_48 + 0x1ce4) = aiStack_58[0];
+        *(undefined4 *)(iStack_48 + 0x1ce8) = 0;
+        puStack_44 = &LAB_ram_48034b72;
+        FUN_ram_480845bc(&DAT_ram_4ff60a90,uStack_68,"text/plain",iStack_48,&LAB_ram_48034b72);
+        return;
+      }
+    }
+  }
+  return;
+}
+
+

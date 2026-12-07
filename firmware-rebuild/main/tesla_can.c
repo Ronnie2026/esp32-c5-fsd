@@ -48,7 +48,42 @@ static void IRAM_ATTR tesla_rx_tap(uint8_t bus, const twai_frame_t *frame, int64
             }
         } else if (id == 0x293) {
             state.id_293_count++;
-            state.id_293_csum_ok = (dlc == 8 && d != NULL && d[7] == tesla_can_checksum(0x293, d, 7));
+            if (dlc == 8 && d != NULL) {
+                uint8_t sum = 0x95u;
+                for (uint8_t i = 0; i < 7; ++i) {
+                    sum = (uint8_t)(sum + d[i]);
+                }
+                bool ok = (d[7] == sum);
+                state.id_293_csum_ok = ok;
+                if (ok) {
+                    state.autopark_mode = (uint8_t)((d[4] >> 2) & 0x03u);
+                    state.autopark_substate = (uint8_t)((d[4] >> 4) & 0x03u);
+                    state.autopark_flags = (uint8_t)(d[5] & 0x03u);
+                }
+            } else {
+                state.id_293_csum_ok = false;
+            }
+        } else if (id == 0x20E || id == 0x22E) {
+            bool is_front = (id == 0x20E);
+            if (is_front) {
+                state.id_20e_count++;
+                state.uss_front_valid = (dlc >= 8 && d != NULL);
+            } else {
+                state.id_22e_count++;
+                state.uss_rear_valid = (dlc >= 8 && d != NULL);
+            }
+            if (dlc >= 8 && d != NULL) {
+                uint16_t *dst = is_front ? state.uss_front_raw : state.uss_rear_raw;
+                for (uint8_t ch = 0; ch < 6u; ++ch) {
+                    uint16_t val = 0u;
+                    uint8_t base_bit = (uint8_t)(ch * 9u);
+                    for (uint8_t b = 0; b < 9u; ++b) {
+                        uint8_t bit = (uint8_t)(base_bit + b);
+                        val |= (uint16_t)(((d[bit >> 3] >> (bit & 7u)) & 1u) << b);
+                    }
+                    dst[ch] = val;
+                }
+            }
         } else if (id == 0x399) {
             state.id_399_count++;
             if (dlc >= 2 && d != NULL) {
@@ -160,6 +195,16 @@ static void IRAM_ATTR tesla_rx_tap(uint8_t bus, const twai_frame_t *frame, int64
                 state.val_2ba = val;
                 state.flag_2ba = d[2] & 0x01;
             }
+        } else if (id == 0x679) {
+            state.id_679_count++;
+            if (dlc == 7 && d != NULL &&
+                ((((d[6] & 0x01u) << 5) | (d[5] >> 3)) == 0x3Fu) &&
+                ((d[1] & 0x06u) != 0x06u) && ((d[4] & 0x7Fu) < 101u)) {
+                state.id_679_valid = true;
+                state.ambient_brightness_raw = (uint8_t)(d[4] & 0x7Fu);
+            } else {
+                state.id_679_valid = false;
+            }
         }
     } else if (bus == 2) {
         if (id == 0x3FD) {
@@ -170,6 +215,40 @@ static void IRAM_ATTR tesla_rx_tap(uint8_t bus, const twai_frame_t *frame, int64
             state.id_286_csum_ok = ok;
             if (ok) {
                 state.state_286_nibble = (uint8_t)((d[3] >> 1) & 0x0F);
+            }
+        } else if (id == 0x30A) {
+            state.id_30a_count++;
+            bool gap_ok = (state.id_30a_ts_us != 0 && ts_us > state.id_30a_ts_us &&
+                           (ts_us - state.id_30a_ts_us) <= 300000);
+            state.id_30a_ts_us = ts_us;
+            if (dlc == 8 && d != NULL) {
+                uint8_t sum = 0x0Du;
+                for (uint8_t i = 0; i < 7; ++i) {
+                    sum = (uint8_t)(sum + d[i]);
+                }
+                if (d[7] == sum) {
+                    uint8_t buckle = (uint8_t)((d[0] >> 3) & 0x03u);
+                    uint8_t occ = (uint8_t)(d[0] & 0x07u);
+                    state.id_30a_valid = true;
+                    state.driver_seat_occupancy_raw = occ;
+                    state.driver_seat_buckle_raw = buckle;
+                    if (gap_ok && buckle == 1u) {
+                        if (state.driver_seatbelt_confirm_frames < 2u) {
+                            state.driver_seatbelt_confirm_frames++;
+                        }
+                    } else {
+                        state.driver_seatbelt_confirm_frames = 0u;
+                    }
+                    state.driver_seatbelt_confirmed = (state.driver_seatbelt_confirm_frames >= 2u);
+                } else {
+                    state.id_30a_valid = false;
+                    state.driver_seatbelt_confirm_frames = 0u;
+                    state.driver_seatbelt_confirmed = false;
+                }
+            } else {
+                state.id_30a_valid = false;
+                state.driver_seatbelt_confirm_frames = 0u;
+                state.driver_seatbelt_confirmed = false;
             }
         }
     }
@@ -226,25 +305,32 @@ esp_err_t tesla_can_telemetry_handler(httpd_req_t *request)
     int64_t now_us = esp_timer_get_time();
     uint32_t age_ms = s.last_frame_us > 0 ? (uint32_t)((now_us - s.last_frame_us) / 1000) : 0;
 
-    char body[1280];
+    char body[1792];
     snprintf(body, sizeof(body),
         "{\"ok\":true,\"canTxAllowed\":%s,\"gearValid\":%s,\"gear\":%u,\"gearName\":\"%s\","
         "\"state31aValid\":%s,\"state31aA\":%u,\"state31aB\":%u,\"state31aMode\":%u,"
         "\"bit273Valid\":%s,\"bit273\":%u,\"edge273Count\":%lu,"
-        "\"id293CsumOk\":%s,\"id399CsumOk\":%s,\"dasHos\":%u,\"dasApState\":%u,\"dasB1Bit6\":%u,\"dasB3Bits\":[%u,%u,%u],"
+        "\"id293CsumOk\":%s,\"autoparkMode\":%u,\"autoparkSubstate\":%u,\"autoparkFlags\":%u,"
+        "\"id399CsumOk\":%s,\"dasHos\":%u,\"dasApState\":%u,\"dasB1Bit6\":%u,\"dasB3Bits\":[%u,%u,%u],"
         "\"state3f5Valid\":%s,\"turnMask\":%u,\"turnSteadyMask\":%u,"
         "\"id3a1CsumOk\":%s,\"bit3a1B0_7\":%u,\"bit3a1Flag\":%u,"
         "\"s389\":[%u,%u,%u],\"val2ba\":%u,\"flag2ba\":%u,"
         "\"id286CsumOk\":%s,\"state286Nibble\":%u,"
+        "\"id30aValid\":%s,\"driverSeatOccupancyRaw\":%u,\"driverSeatBuckleRaw\":%u,"
+        "\"driverSeatbeltConfirmed\":%s,\"id679Valid\":%s,\"ambientBrightnessRaw\":%u,"
+        "\"ussFrontValid\":%s,\"ussFront\":[%u,%u,%u,%u,%u,%u],"
+        "\"ussRearValid\":%s,\"ussRear\":[%u,%u,%u,%u,%u,%u],"
         "\"lastFrameAgeMs\":%lu,\"counts\":{\"id118\":%lu,\"id293\":%lu,\"id31a\":%lu,\"id389\":%lu,"
-        "\"id399\":%lu,\"id3a1\":%lu,\"id3f5\":%lu,\"id3fd\":%lu,\"id273\":%lu,\"id2ba\":%lu,\"id3c2\":%lu,\"id286\":%lu},"
+        "\"id399\":%lu,\"id3a1\":%lu,\"id3f5\":%lu,\"id3fd\":%lu,\"id273\":%lu,\"id2ba\":%lu,\"id3c2\":%lu,\"id286\":%lu,\"id30a\":%lu,\"id679\":%lu,\"id20e\":%lu,\"id22e\":%lu},"
         "\"dasRawB0\":%u,\"lightingB0\":%u}",
         can_bus_tx_allowed() ? "true" : "false",
         s.gear_valid ? "true" : "false", (unsigned)s.gear, gear_name(s.gear_valid, s.gear),
         s.state_31a_valid ? "true" : "false", (unsigned)s.state_31a_a,
         (unsigned)s.state_31a_b, (unsigned)s.state_31a_mode,
         s.bit_273_valid ? "true" : "false", (unsigned)s.bit_273, (unsigned long)s.edge_273_count,
-        s.id_293_csum_ok ? "true" : "false", s.id_399_csum_ok ? "true" : "false",
+        s.id_293_csum_ok ? "true" : "false", (unsigned)s.autopark_mode,
+        (unsigned)s.autopark_substate, (unsigned)s.autopark_flags,
+        s.id_399_csum_ok ? "true" : "false",
         (unsigned)s.das_hos, (unsigned)s.das_ap_state, (unsigned)s.das_b1_bit6,
         (unsigned)s.das_b3_bit0, (unsigned)s.das_b3_bit1, (unsigned)s.das_b3_bit2,
         s.state_3f5_valid ? "true" : "false", (unsigned)s.turn_mask, (unsigned)s.turn_steady_mask,
@@ -252,11 +338,22 @@ esp_err_t tesla_can_telemetry_handler(httpd_req_t *request)
         (unsigned)s.s389_a, (unsigned)s.s389_b, (unsigned)s.s389_c,
         (unsigned)s.val_2ba, (unsigned)s.flag_2ba,
         s.id_286_csum_ok ? "true" : "false", (unsigned)s.state_286_nibble,
+        s.id_30a_valid ? "true" : "false", (unsigned)s.driver_seat_occupancy_raw,
+        (unsigned)s.driver_seat_buckle_raw, s.driver_seatbelt_confirmed ? "true" : "false",
+        s.id_679_valid ? "true" : "false", (unsigned)s.ambient_brightness_raw,
+        s.uss_front_valid ? "true" : "false",
+        (unsigned)s.uss_front_raw[0], (unsigned)s.uss_front_raw[1], (unsigned)s.uss_front_raw[2],
+        (unsigned)s.uss_front_raw[3], (unsigned)s.uss_front_raw[4], (unsigned)s.uss_front_raw[5],
+        s.uss_rear_valid ? "true" : "false",
+        (unsigned)s.uss_rear_raw[0], (unsigned)s.uss_rear_raw[1], (unsigned)s.uss_rear_raw[2],
+        (unsigned)s.uss_rear_raw[3], (unsigned)s.uss_rear_raw[4], (unsigned)s.uss_rear_raw[5],
         (unsigned long)age_ms, (unsigned long)s.id_118_count, (unsigned long)s.id_293_count,
         (unsigned long)s.id_31a_count, (unsigned long)s.id_389_count, (unsigned long)s.id_399_count,
         (unsigned long)s.id_3a1_count, (unsigned long)s.id_3f5_count, (unsigned long)s.id_3fd_count,
         (unsigned long)s.id_273_count, (unsigned long)s.id_2ba_count, (unsigned long)s.id_3c2_count,
-        (unsigned long)s.id_286_count, (unsigned)s.das_raw_b0, (unsigned)s.lighting_b0);
+        (unsigned long)s.id_286_count, (unsigned long)s.id_30a_count, (unsigned long)s.id_679_count,
+        (unsigned long)s.id_20e_count, (unsigned long)s.id_22e_count,
+        (unsigned)s.das_raw_b0, (unsigned)s.lighting_b0);
 
     httpd_resp_set_type(request, "application/json");
     httpd_resp_set_hdr(request, "Cache-Control", "no-store");

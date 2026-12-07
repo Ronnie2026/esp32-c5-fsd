@@ -26,5 +26,6 @@ esp_err_t can_hot_ids_handler(httpd_req_t *request);
 esp_err_t can_status_handler(httpd_req_t *request);
 esp_err_t can_runtime_status_handler(httpd_req_t *request);
 esp_err_t can_tx_switch_handler(httpd_req_t *request);
+esp_err_t can_country7ff_handler(httpd_req_t *request);
 
 #endif

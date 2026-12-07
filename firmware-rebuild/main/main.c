@@ -11,6 +11,7 @@
 #include "board_diagnostics.h"
 #include "board_boot.h"
 #include "board_coredump.h"
+#include "board_error_log.h"
 #include "board_runtime.h"
 #include "board_temperature.h"
 #include "can_bus.h"
@@ -84,6 +85,7 @@ void app_main(void)
     board_runtime_start();
     wifi_provisioning_migrate();
     spiffs_storage_init();
+    board_error_log_init();
     firmware_manifest_verify_init();
     audio_prompt_init();
     ble_obstacle_init();
@@ -119,7 +121,7 @@ void app_main(void)
     config.if_name = &management_interface;
     config.open_fn = web_metrics_open_session;
     config.stack_size = 6144;
-    config.max_uri_handlers = 128;
+    config.max_uri_handlers = 144;
     ESP_ERROR_CHECK(httpd_start(&server, &config));
     management_network_start_ap_auto_off(server);
 
@@ -148,13 +150,24 @@ void app_main(void)
         {.uri = "/ota/online/madrid", .method = HTTP_POST, .handler = firmware_online_madrid_handler},
         {.uri = "/ota/online/install", .method = HTTP_POST, .handler = firmware_online_install_handler},
         {.uri = "/auth/login", .method = HTTP_POST, .handler = management_auth_login_handler},
+        {.uri = "/auth/logout", .method = HTTP_POST, .handler = management_auth_logout_handler},
         {.uri = "/auth/status", .method = HTTP_GET, .handler = management_auth_status_handler},
+        {.uri = "/device/identity", .method = HTTP_GET, .handler = device_identity_handler},
         {.uri = "/api/auth/settings", .method = HTTP_GET, .handler = management_auth_settings_handler},
         {.uri = "/api/auth/settings", .method = HTTP_POST, .handler = management_auth_settings_handler},
         {.uri = "/ota/authorize", .method = HTTP_POST, .handler = management_ota_authorize_handler},
         {.uri = "/ota/authorize/status", .method = HTTP_GET, .handler = management_ota_authorize_status_handler},
         {.uri = "/management/status", .method = HTTP_GET, .handler = management_status_handler},
         {.uri = "/reboot/status", .method = HTTP_GET, .handler = reboot_status_handler},
+        {.uri = "/fsd_records", .method = HTTP_GET, .handler = fsd_records_handler},
+        {.uri = "/fsd_records/live", .method = HTTP_GET, .handler = fsd_records_live_handler},
+        {.uri = "/fsd_records/clock", .method = HTTP_GET, .handler = fsd_records_clock_handler},
+        {.uri = "/fsd_records/clock", .method = HTTP_POST, .handler = fsd_records_clock_handler},
+        {.uri = "/fsd_records/server/config", .method = HTTP_GET, .handler = fsd_records_server_config_handler},
+        {.uri = "/fsd_records/server/config", .method = HTTP_POST, .handler = fsd_records_server_config_handler},
+        {.uri = "/fsd_records/server/status", .method = HTTP_GET, .handler = fsd_records_server_status_handler},
+        {.uri = "/fsd_records/server/sync", .method = HTTP_POST, .handler = fsd_records_server_sync_handler},
+        {.uri = "/fsd_records/server/test", .method = HTTP_POST, .handler = fsd_records_server_test_handler},
         {.uri = "/fsd_records/clear", .method = HTTP_POST, .handler = fsd_records_clear_handler},
         {.uri = "/fsd_records/subtotal/reset", .method = HTTP_POST, .handler = fsd_records_subtotal_reset_handler},
         {.uri = "/api/dnd/seat-alert", .method = HTTP_GET, .handler = dnd_seat_alert_handler},
@@ -163,6 +176,7 @@ void app_main(void)
         {.uri = "/cloud/config", .method = HTTP_GET, .handler = cloud_config_handler},
         {.uri = "/cloud/config", .method = HTTP_POST, .handler = cloud_config_handler},
         {.uri = "/cloud/settings/conflict", .method = HTTP_GET, .handler = cloud_settings_conflict_handler},
+        {.uri = "/cloud/settings/conflicts", .method = HTTP_GET, .handler = cloud_settings_conflicts_handler},
         {.uri = "/cloud/enabled", .method = HTTP_POST, .handler = cloud_enabled_handler},
         {.uri = "/cloud/developer", .method = HTTP_POST, .handler = cloud_developer_handler},
         {.uri = "/cloud/test", .method = HTTP_POST, .handler = cloud_test_handler},
@@ -324,8 +338,12 @@ void app_main(void)
         {.uri = "/api/can/telemetry", .method = HTTP_GET, .handler = tesla_can_telemetry_handler},
         {.uri = "/api/can/tx-switch", .method = HTTP_GET, .handler = can_tx_switch_handler},
         {.uri = "/api/can/tx-switch", .method = HTTP_POST, .handler = can_tx_switch_handler},
+        {.uri = "/api/can/country7ff", .method = HTTP_GET, .handler = can_country7ff_handler},
+        {.uri = "/api/can/country7ff", .method = HTTP_POST, .handler = can_country7ff_handler},
         {.uri = "/autopark/status", .method = HTTP_GET, .handler = autopark_status_handler},
         {.uri = "/autopark/control", .method = HTTP_POST, .handler = autopark_control_handler},
+        {.uri = "/api/logs/errors", .method = HTTP_GET, .handler = board_error_log_get_handler},
+        {.uri = "/api/logs/errors/clear", .method = HTTP_POST, .handler = board_error_log_clear_handler},
     };
     for (size_t i = 0; i < sizeof(can_routes) / sizeof(can_routes[0]); i++) {
         ESP_ERROR_CHECK(httpd_register_uri_handler(server, &can_routes[i]));

@@ -179,16 +179,16 @@ static void format_reason(char output[192], boot_reason_t reason)
         reason.raw_cpu1, raw_reset_reason_name(reason.raw_cpu1));
 }
 
-static void format_session(char output[512], const boot_record_t *record)
+static void format_session(char output[640], const boot_record_t *record)
 {
     if (record == NULL) {
-        snprintf(output, 512, "{\"valid\":false,\"retention\":\"" BOOT_RETENTION "\",\"terminationKnown\":false}");
+        snprintf(output, 640, "{\"valid\":false,\"retention\":\"" BOOT_RETENTION "\",\"terminationKnown\":false}");
         return;
     }
     char started[192], ended[192];
     format_reason(started, record->started_by);
     format_reason(ended, record->terminated_by);
-    snprintf(output, 512,
+    snprintf(output, 640,
         "{\"valid\":true,\"retention\":\"" BOOT_RETENTION "\",\"bootSequence\":%" PRIu32 ","
         "\"estimatedUptimeMs\":%" PRIu64 ",\"terminationKnown\":%s,\"startedBy\":%s,\"terminatedBy\":%s}",
         record->sequence, record->uptime_ms, record->terminated_by.code != ESP_RST_UNKNOWN ? "true" : "false",
@@ -197,7 +197,7 @@ static void format_session(char output[512], const boot_record_t *record)
 
 int board_boot_format_json(char *output, size_t capacity)
 {
-    char current[192], session[512];
+    char current[192], session[640];
     format_reason(current, boot.current.started_by);
     format_session(session, boot.count ? &boot.history[0] : NULL);
     int written = snprintf(output, capacity,
