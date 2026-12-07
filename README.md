@@ -101,6 +101,26 @@ idf.py set-target esp32p4
 idf.py build
 ```
 
+### 2.4 刷机与网页 OTA 升级指南（`firmware.factory.bin` vs `firmware.bin`）
+
+在 `releases/<版本>/`（如 `releases/v0.59.0/`）下提供两个常用镜像，用途与烧录地址完全不同：
+
+| 对比项 | `firmware.factory.bin`（串口线刷） | `firmware.bin`（网页 OTA / 单独刷 App） |
+| :--- | :--- | :--- |
+| **包含内容** | **全家桶合并包**：`0x2000` Bootloader + `0x8000` 分区表 + `0xe000` OTA 启动标志 + `0x10000` 主程序 | **纯主程序（App）本身** |
+| **烧录起始地址** | **`0x0`**（从芯片 Flash 最开头覆盖） | **`0x10000`**（或由网页 OTA 自动写入空闲的 `ota_0`/`ota_1` 分区） |
+| **适用场景** | 首次烧录、救砖、更换分区表、从原厂固件切换 | 已有固件后的日常升级、网页 OTA 上传 |
+
+> [!IMPORTANT]
+> **不能混用**：网页 OTA 只能上传 **`firmware.bin`**（其开头是 ESP32-P4 镜像头 `0xE9`）；如果误传 `firmware.factory.bin`，因其开头为 `0xFF` 填充与 Bootloader，OTA 校验会直接拒绝。
+
+- **串口整片线刷命令**（将 `PORT` 替换为实际串口，如 `/dev/cu.usbmodem...` 或 `COMx`）：
+  ```bash
+  python -m esptool --chip esp32p4 -p PORT -b 460800 --before default-reset --after hard-reset write-flash --flash-mode dio --flash-freq 80m --flash-size 16MB 0x0 releases/v0.59.0/firmware.factory.bin
+  ```
+- **网页 OTA 升级**：在设备管理页的固件升级入口直接选择并上传 **`releases/v0.59.0/firmware.bin`**。
+- **`partitions.bin`**：仅在单独刷写分区表（`0x8000`）时使用；烧录 `firmware.factory.bin` 时已包含在内，无需重复烧录。
+
 ---
 
 ## 3. 原版 BIN (`P2.3.0.3`) 与重建版 (`0.58.1`) 对比与反编译缺漏审计
