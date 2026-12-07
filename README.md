@@ -12,6 +12,21 @@
 
 本仓库已统一为全 ASCII 路径，可在 Windows / Linux / macOS 跨机拉取继续研究与编译：
 
+### 目录角色速查（源码 vs 分析资料 vs 可烧录 `.bin`）
+
+| 目录 | 定位与用途 | 是否为源码 | 是否有可烧录 `.bin` |
+| :--- | :--- | :--- | :--- |
+| **`firmware-rebuild/`** | **真正的 C 语言重构源代码工程**（ESP-IDF 6.1.x），包含 `main/` 核心源码、`tools/` 测试与模拟器脚本，以及架构文档 [ARCHITECTURE.md](firmware-rebuild/ARCHITECTURE.md)。 | **是（主源码）** | 本地执行 `idf.py build` 后生成于 `firmware-rebuild/build/`（该目录被 `.gitignore` 忽略，不进 Git） |
+| **`releases/`**（如 `releases/v0.58.1/`） | **重构版发布产物归档**：存放已打包好的可直接烧录固件（`firmware.bin`、`firmware.factory.bin`、`partitions.bin`、`SHA256SUMS.txt`）。注意查看版本号目录，最新本地改动需在 `firmware-rebuild/` 重新编译。 | 否 | **是（重构版可烧录 `.bin`）** |
+| **`analysis-P2.3.0.3/`** | **逆向分析与 Ghidra 反编译归档**：存放 `.java` 导出脚本、伪代码 `.txt` 与差异审计报告 [rv32-parity-audit.md](analysis-P2.3.0.3/rv32-parity-audit.md)。 | 否（分析参考） | 否 |
+| **`reference-firmware/`** | **原厂参考二进制固件样本**（只读基准，严禁修改）：包含 16 MiB 线刷包与 OTA 包。 | 否 | **是（原版闭源 `.bin`，仅作逆向/对比基准）** |
+
+> [!TIP]
+> **当前最新本地编译产物位置（`v0.59.0`）**：在 `firmware-rebuild/` 下编译完成后，可直接烧录的镜像位于 `firmware-rebuild/build/`：
+> - `build/bootloader/bootloader.bin`（偏移 `0x2000`）
+> - `build/partition_table/partition-table.bin`（偏移 `0x8000`）
+> - `build/p4_status_rebuild.bin`（主应用镜像，偏移 `0x10000`）
+
 ```text
 esp32/
 ├── README.md                                 # 根目录总览、项目结构与安全审计报告（本文件）
